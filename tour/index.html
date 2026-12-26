@@ -53,7 +53,7 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 #cam .bar.t{top:0;padding-top:calc(12px + env(safe-area-inset-top,0px))}#cam .bar.b{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 #cam button{border-color:#fff;color:#fff;background:rgba(0,0,0,.35)}#cam p{margin:0;font-size:15px;line-height:1.3}
 #cam #rec{width:76px;height:76px;border-radius:50%;padding:0;border:5px solid #fff;background:#e2001a}#cam.rec #rec{background:#000}#cam.rec #rec:after{content:"";width:30px;height:30px;background:#e2001a;border-radius:4px}
-#cam.rec .idle{visibility:hidden}#cam.review video{height:calc(100% - 96px)}#cam.review .live,#cam:not(.review) .rev{display:none!important}
+#cam.rec .idle{visibility:hidden}#cam.review video{height:calc(100% - 96px)}#cam.review .live,#cam:not(.review) .rev,#cam.play .rev,#cam:not(.play) .see{display:none!important}
 #cam .hint{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.7);border-radius:10px;padding:14px;text-align:center;font-size:18px}#cam .hint:empty{display:none}
 #cam #clk{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
 </style></head><body>
@@ -211,7 +211,7 @@ clips(){
   <p>${clips.length?`${mb(size)} in all. They stay here with no signal.`:sent.length?`${sent.length} clip${sent.length>1?'s have':' has'} been sent. ${sent.length>1?'They are':'It is'} listed below.`:'Clips you film show up here.'}</p>
   ${clips.length?`<button class="go big" data-act="share">Save all clips to this iPhone</button><p class="sm soft" style="margin-top:8px">Choose Save to Files. Then, on Wi-Fi, open the upload page, go to My clips, tap Add clips from Photos, pick Choose Files, and select them all. Each clip finds its own shot.</p>`:''}
   <p class="msg" id="umsg">${e(note.up)}</p>
-  <ul>${clips.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}${c.low?'. Low quality, '+e(c.low):''}${c.err?'. '+e(c.err):''}</span></div><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`).join('')}</ul>
+  <ul>${clips.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}${c.low?'. Low quality, '+e(c.low):''}${c.err?'. '+e(c.err):''}</span></div><button class="go" data-act="play" data-id="${e(c.id)}">Play</button><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`).join('')}</ul>
   ${sent.length?`<h3 style="margin-top:24px">Uploaded, ready for editing</h3><ul>${sent.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${c.test?'Test clip, not used in the video. ':''}${e(c.name)}, ${mb(c.bytes||0)}</span></div>${(c.parts||[]).slice(0,1).map(i=>/^[\w-]+$/.test(i)?`<a class="btn" href="/_blob/${i}" target="_blank" rel="noopener">View</a>`:'').join('')}</li>`).join('')}</ul>`:''}
   </div>`}};
 
@@ -283,6 +283,7 @@ document.addEventListener('click',async ev=>{
   switch(b.dataset.act){
     case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
     case'geo':geo.start();return;
+    case'play':{const c=clips.find(c=>c.id===id);if(c)playClip(c.blob,SHOT[c.shot]?.t||c.name)}return;
     case'share':shareAll();return;
     case'start':st.stop=id;st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
@@ -304,6 +305,7 @@ main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.curr
 
 render();
 navigator.storage?.persist?.().catch(()=>{});
+if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on'))location.reload()});
 navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
 (async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;render()})();
 (async()=>{const c=window.claude;if(!c?.use)return;
@@ -321,5 +323,6 @@ navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.read
 <p class="hint" id="ch" role="status"></p>
 <div class="bar b live"><button id="cx" class="idle">Close</button><button id="rec" aria-label="Start filming"></button><button id="cf" class="idle">Flip</button></div>
 <div class="bar b rev"><button id="again">Film again</button><button id="keep" class="go">Keep this clip</button></div>
+<div class="bar b see"><span></span><button id="done" class="go">Close</button></div>
 </div>
 </body></html>

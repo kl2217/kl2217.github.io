@@ -38,8 +38,12 @@ function review(){const v=$('#cv'),c=$('#cam');c.classList.remove('rec');c.class
   v.onloadedmetadata=()=>{if(c.classList.contains('review')){$('#clk').textContent='';hint(Math.min(v.videoWidth,v.videoHeight)<700?`This came out at ${v.videoWidth} by ${v.videoHeight}, which is blurry. Use your Camera app for this shot.`:'')}}}
 function close(){run++;if(rec){rec.onstop=null;stop();rec=null;clearInterval(timer)}off();const v=$('#cv');v.pause();v.srcObject=null;v.removeAttribute('src');v.load();if(url)URL.revokeObjectURL(url);url=null;file=null;$('#cam').className='';document.body.style.overflow=''}
 window.film=(h,cb)=>{shot=h;save=cb;face=/your face/.test(h.cam);$('#ct').innerHTML='';const b=document.createElement('b');b.textContent=h.t+'. ';$('#ct').append(b,h.d+' '+(h.len||''));document.body.style.overflow='hidden';$('#cam').className='on';live()};
+// Watch a kept clip, with its real size on screen
+window.playClip=(blob,title)=>{run++;off();const v=$('#cv'),c=$('#cam');file=null;$('#ct').textContent=title;$('#clk').textContent='';hint('');document.body.style.overflow='hidden';c.className='on review play';
+  if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);v.classList.remove('me');v.srcObject=null;v.src=url;v.muted=false;v.controls=true;
+  v.onloadedmetadata=()=>{$('#ct').textContent=`${title}. ${v.videoWidth} by ${v.videoHeight}`};v.onerror=()=>{if(c.classList.contains('play'))hint('This clip does not play.')};v.play().catch(()=>{})};
 addEventListener('DOMContentLoaded',()=>{
-  $('#rec').onclick=()=>rec?stop():start();$('#cx').onclick=close;$('#cf').onclick=()=>{face=!face;live()};
+  $('#rec').onclick=()=>rec?stop():start();$('#cx').onclick=$('#done').onclick=close;$('#cf').onclick=()=>{face=!face;live()};
   $('#again').onclick=()=>{file=null;live()};
   $('#keep').onclick=async()=>{const b=$('#keep');b.disabled=true;b.textContent='Saving';let ok=false;try{ok=await save(file)}catch{}b.disabled=false;b.textContent='Keep this clip';if(ok)close();else hint('The phone could not store this clip, probably because it is low on space.')};
   addEventListener('resize',turn);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else if($('#cam').classList.contains('on')&&!$('#cam').classList.contains('review')&&!rec)live()})});
