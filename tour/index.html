@@ -62,6 +62,7 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 <main id="main"></main>
 <script src="stops.js"></script>
 <script src="camera.js"></script>
+<script src="drive.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),main=$('#main');
@@ -176,6 +177,20 @@ async function shareAll(list){note.up='';const files=list.map(c=>new File([c.blo
   if(!navigator.canShare?.({files})){note.up='This browser cannot save them all at once.';render();return}
   try{await navigator.share({files});for(const c of list){c.saved=Date.now();await box('clips','readwrite',o=>o.put(c)).catch(()=>{})}note.up=`Saved to this iPhone: ${list.length} clip${list.length>1?'s':''}.`}catch(x){if(x.name!=='AbortError')note.up='Saving did not work. Try again.'}render()}
 
+// Clips that need nothing more from the person
+const gone=c=>drive.on()?c.up:c.saved;
+async function uploadAll(){if(busy.up)return;note.up='';note.ok='';
+  if(!navigator.onLine){note.up='There is no connection. Your clips are safe here. Try again on Wi-Fi.';render();return}
+  if(!drive.signedIn()){drive.signIn();return}
+  const list=clips.filter(c=>!c.up).map(c=>{const x=SHOT[c.shot];return Object.assign({},c,{row:c,about:x?`${x.stop.name}, ${x.at}: ${x.t}`:''})}),n=list.length;let ok=0,why=null;if(!n)return;
+  const say=(i,b)=>{busy.up=`Uploading ${i+1} of ${n}, ${Math.floor(100*b/(list[i].size||1))}%`;const k=$('[data-act=up]');if(k)k.textContent=busy.up};
+  busy.up='Connecting';render();
+  try{await drive.upload(list,say,async(i,id)=>{list[i].row.up=id;ok++;await box('clips','readwrite',o=>o.put(list[i].row)).catch(()=>{});render()})}catch(x){why=x}
+  delete busy.up;
+  if(why)note.up=why.kind==='auth'?`${ok} of ${n} uploaded. Tap Upload to sign in and finish the rest.`:`${ok} of ${n} uploaded. ${why.kind==='stop'?why.say:'The connection dropped. Tap Upload to carry on from there.'}`;
+  else note.ok=n>1?`All ${n} clips are in your Google Drive.`:'Your clip is in your Google Drive.';
+  render()}
+
 const V={
 map(){
   const n=st.pick,s=n&&stopNamed(n),p=n&&OVERVIEW.st[n];
@@ -206,15 +221,16 @@ trip(){
   return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
 clips(){
   const name=c=>{const x=SHOT[c.shot];if(/-any$/.test(c.shot))return stopOf(c.shot.slice(0,-4))?.name+'';return x?`${x.stop.name}, ${x.at}: ${x.t}`:'Other clip'};
-  const all=clips,kept=all.filter(c=>c.saved);{const clips=all.filter(c=>!c.saved);
+  const all=clips,kept=all.filter(gone);{const clips=all.filter(c=>!gone(c));
   const item=c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}</span></div><button class="go" data-act="play" data-id="${e(c.id)}">Play</button><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`;
   const size=clips.reduce((a,c)=>a+c.size,0);
-  return `<div class="pad solo">${note.ok?`<section class="ok" role="status"><h2>Upload finished</h2><p>${e(note.ok)}</p></section>`:''}<h2>${clips.length?`${clips.length} clip${clips.length>1?'s':''} waiting on this phone`:kept.length?'All clips are saved':'No clips yet'}</h2>
+  return `<div class="pad solo">${note.ok?`<section class="ok" role="status"><h2>Upload finished</h2><p>${e(note.ok)}</p></section>`:''}<h2>${clips.length?`${clips.length} clip${clips.length>1?'s':''} waiting on this phone`:kept.length?(drive.on()?'All clips are uploaded':'All clips are saved'):'No clips yet'}</h2>
   <p>${clips.length?`${mb(size)} in all. They stay here with no signal.`:kept.length?'Nothing left to do here.':'Clips you film show up here.'}</p>
-  ${clips.length?`<button class="go big" data-act="share">${clips.length>1?`Save ${clips.length} clips`:'Save 1 clip'} to this iPhone</button><p class="sm soft" style="margin-top:8px">Choose Save to Files. Then, on Wi-Fi, open the upload page, go to My clips, tap Add clips from Photos, pick Choose Files, and select them all. Each clip finds its own shot.</p>`:''}
+  ${clips.length&&drive.on()?`<button class="go big" data-act="up" ${busy.up?'disabled':''}>${e(busy.up||(clips.length>1?`Upload ${clips.length} clips`:'Upload 1 clip'))}</button><p class="sm soft" style="margin-top:8px">${busy.up?'Keep this open until it finishes.':drive.signedIn()?'They go to your own Google Drive. Do this on Wi-Fi.':'They go to your own Google Drive. Google asks you to sign in first. Do this on Wi-Fi.'}</p>`:''}
+  ${clips.length&&!busy.up?`<button class="${drive.on()?'':'go big'}" data-act="share">${clips.length>1?`Save ${clips.length} clips`:'Save 1 clip'} to this iPhone${drive.on()?' instead':''}</button>`:''}
   <p class="msg" id="umsg">${e(note.up)}</p>
   <ul>${clips.map(item).join('')}</ul>
-  ${kept.length?`<details><summary>${kept.length} saved to this iPhone</summary><p class="sm soft">These are extra copies. Remove them once the video is made.</p><ul>${kept.map(item).join('')}</ul><button data-act="reshare">Save them again</button></details>`:''}
+  ${kept.length?`<details><summary>${kept.length} ${drive.on()?'uploaded':'saved to this iPhone'}</summary><p class="sm soft">These are extra copies. Remove them once the video is made.</p><ul>${kept.map(item).join('')}</ul>${drive.on()?`<button data-act="free">${st.sure==='free'?'Tap again to remove them from this phone':'Free up space on this phone'}</button>`:'<button data-act="reshare">Save them again</button>'}</details>`:''}
   ${sent.length?`<h3 style="margin-top:24px">Uploaded, ready for editing</h3><ul>${sent.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${c.test?'Test clip, not used in the video. ':''}${e(c.name)}, ${mb(c.bytes||0)}</span></div>${(c.parts||[]).slice(0,1).map(i=>/^[\w-]+$/.test(i)?`<a class="btn" href="/_blob/${i}" target="_blank" rel="noopener">View</a>`:'').join('')}</li>`).join('')}</ul>`:''}
   </div>`}}};
 
@@ -227,7 +243,7 @@ function render(){
   main.scrollTop=y[0];page.scrollTop=y[2];const p=$('.split>.pad');if(p)p.scrollTop=y[1];if(f)document.getElementById(f)?.focus({preventScroll:true});
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===st.tab));
   $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop).name:'';
-  {const n=clips.filter(c=>!c.saved).length;$('#cn').textContent=n?`\u00a0(${n})`:''};
+  {const n=clips.filter(c=>!gone(c)).length;$('#cn').textContent=n?`\u00a0(${n})`:''};
   drawOver();drawTown();
   const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(tick);else au.pause();tick()}else au.pause();
 }
@@ -282,13 +298,15 @@ document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-tab]');if(t){st.tab=t.dataset.tab;save();render();return}
   if(ev.target.closest('#play')){if(au.paused){const p=au.play();p?.catch(()=>{const m=$('#amsg');if(m)m.textContent='The audio is still loading. Tap play again in a moment.'})}else au.pause();return}
   const b=ev.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,s=stopOf(st.stop);
-  if(b.dataset.act!=='drop')st.sure=null;
+  if(!['drop','free'].includes(b.dataset.act))st.sure=null;
   switch(b.dataset.act){
     case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
     case'geo':geo.start();return;
     case'play':{const c=clips.find(c=>c.id===id);if(c)playClip(c.blob,SHOT[c.shot]?.t||c.name)}return;
-    case'share':shareAll(clips.filter(c=>!c.saved));return;
-    case'reshare':shareAll(clips.filter(c=>c.saved));return;
+    case'up':uploadAll();return;
+    case'free':if(st.sure!=='free'){st.sure='free';break}st.sure=null;for(const c of clips.filter(c=>c.up))await box('clips','readwrite',o=>o.delete(c.id));clips=clips.filter(c=>!c.up);break;
+    case'share':shareAll(clips.filter(c=>!gone(c)));return;
+    case'reshare':shareAll(clips.filter(gone));return;
     case'start':st.stop=id;st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
     case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
@@ -309,9 +327,11 @@ main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.curr
 
 render();
 navigator.storage?.persist?.().catch(()=>{});
-if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on'))location.reload()});
+if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on')&&!busy.up)location.reload()});
 navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
-(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;render()})();
+(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;
+  if(drive.result){st.tab='clips';if(drive.result==='in'){uploadAll();return}note.up=drive.result==='noscope'?'Google needs the Drive box ticked. Tap Upload and tick it.':'You are not signed in, so nothing was uploaded. Tap Upload to try again.'}
+  render()})();
 (async()=>{const c=window.claude;if(!c?.use)return;
   const user=await c.use('user');editor=(await user?.canEdit?.())??false;
   db=await c.use('db');if(editor)assets=await c.use('assets');
