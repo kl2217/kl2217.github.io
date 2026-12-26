@@ -328,6 +328,7 @@ main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.curr
 render();
 navigator.storage?.persist?.().catch(()=>{});
 if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on')&&!busy.up)location.reload()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
 (async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;
   if(drive.result){st.tab='clips';if(drive.result==='in'){uploadAll();return}note.up=drive.result==='noscope'?'Google needs the Drive box ticked. Tap Upload and tick it.':'You are not signed in, so nothing was uploaded. Tap Upload to try again.'}
