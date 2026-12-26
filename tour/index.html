@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Station tour guide</title>
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tour guide"><meta name="theme-color" content="#0b4f5c">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1a1f);--ink:light-dark(#13242b,#eef5f6);--soft:light-dark(#4d626b,#a5bac1);--rule:light-dark(#d5dfe2,#2a3c43);
+--field:light-dark(#0b4f5c,#0a3c46);--red:light-dark(#c8102e,#e23a50);--water:light-dark(#a6d3e4,#1d4d60);--land:light-dark(#f3f1ea,#17262c);--park:light-dark(#bfdca6,#2c4a30);--bld:light-dark(#dcd7cb,#24363d);--road:light-dark(#fff,#3a4f57);--foot:light-dark(#d9b98c,#7d6a4c);--rail:light-dark(#5b6467,#9fb0b6);--tint:light-dark(#e8f3f5,#152a31);--edge:light-dark(#0b4f5c,#5f98a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Overpass,system-ui,sans-serif;min-height:100vh}
+#top{position:sticky;top:0;z-index:5}
+header{background:var(--field);color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 10px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+h1{font-size:21px;line-height:1.1;font-weight:800;margin:0}h2{font-size:29px;line-height:1.08;font-weight:800;margin:0 0 6px}h3{font-size:19px;line-height:1.2;margin:0 0 6px;font-weight:800}
+p{margin:0 0 10px}.soft{color:var(--soft)}.sm{font-size:15px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--field)}
+nav button{background:none;border:0;border-bottom:4px solid transparent;border-radius:0;color:#fff;font-weight:600;min-height:50px;padding:8px 4px}nav button[aria-current=true]{border-color:#fff;background:rgba(255,255,255,.14)}
+button,.btn{font:600 16px/1.2 Overpass,system-ui,sans-serif;min-height:46px;padding:8px 16px;border-radius:8px;border:2px solid var(--edge);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
+button:disabled{opacity:.55;cursor:default}
+.go{background:var(--red)!important;border-color:var(--red)!important;color:#fff}
+.big{width:100%;min-height:58px;font-size:19px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.split{display:block}
+.map{background:var(--land);position:relative}.map svg{display:block;width:100%;height:100%}
+#over{height:min(56vh,560px)}#town{height:min(42vh,460px)}
+.map .corner{position:absolute;right:10px;bottom:10px;background:var(--bg);min-height:44px;font-size:15px;padding:6px 12px}
+.pad{padding:18px 16px calc(150px + env(safe-area-inset-bottom,0px))}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:0 1 auto}
+.stop{border-top:1px solid var(--rule);padding:16px 0}.stop:first-of-type{border-top:0}
+.pick{background:var(--tint);padding:14px 16px;border-radius:10px;margin-bottom:16px}
+.steps{display:flex;gap:4px;margin-bottom:12px}.steps i{flex:1;height:6px;border-radius:3px;background:var(--rule)}.steps i.on{background:var(--red)}
+.play{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:var(--field);color:#fff;border-radius:12px;padding:10px 12px;margin:12px 0 6px}
+.play button{border-color:#fff!important;color:#fff;border-radius:50%;width:56px;height:56px;padding:0;flex:none}.play svg{width:24px;height:24px;fill:currentColor}
+.play input{width:100%;height:32px;accent-color:#fff;margin:0}.play span{font-size:15px;font-variant-numeric:tabular-nums}
+details{margin:6px 0 14px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.shot{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;border-top:1px solid var(--rule);padding:10px 0}
+.shot.done{box-shadow:inset 5px 0 var(--edge);padding-left:14px}.shot .up{grid-column:1/-1}.have{display:block;font-weight:600;margin-top:2px}
+.shot b{display:block}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;font-size:100px;cursor:pointer}
+.file:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.line{font-size:20px;line-height:1.35;font-weight:600;margin:4px 0 14px}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--rule);padding:12px 0;display:flex;gap:10px;align-items:center;justify-content:space-between}li div{overflow-wrap:anywhere}
+select{font:600 16px Overpass,system-ui,sans-serif;min-height:46px;border:2px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 12px}
+input[type=url]{font:16px Overpass,sans-serif;width:100%;min-height:46px;border:2px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 12px;margin:4px 0 8px}
+.ok{background:light-dark(#1b7a3d,#1f7d42);color:#fff;border-radius:10px;padding:16px;margin-bottom:18px}.ok p{margin:0}
+.msg{background:var(--tint);border-radius:8px;padding:10px 12px;margin:10px 0}.msg:empty{display:none}
+svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var(--land);stroke-linejoin:round;fill:var(--ink)}
+@media(min-width:760px){html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}main{flex:1;overflow-y:auto}.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);height:100%}.split>.map{height:100%!important}.split>.pad{overflow-y:auto;padding:24px}.solo{max-width:760px;margin:0 auto}}
+.shot{grid-template-columns:1fr auto}.shot .t{grid-row:span 2}.shot .lib{border-color:transparent;text-decoration:underline;font-size:14px;min-height:44px;padding:4px 8px}
+#cam{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:none}#cam.on{display:block}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#cam video.me{transform:scaleX(-1)}
+#cam .bar{position:absolute;left:0;right:0;padding:12px 16px;background:rgba(0,0,0,.55);display:flex;gap:12px;align-items:center;justify-content:space-between}
+#cam .bar.t{top:0;padding-top:calc(12px + env(safe-area-inset-top,0px))}#cam .bar.b{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#cam button{border-color:#fff;color:#fff;background:rgba(0,0,0,.35)}#cam p{margin:0;font-size:15px;line-height:1.3}
+#cam #rec{width:76px;height:76px;border-radius:50%;padding:0;border:5px solid #fff;background:#e2001a}#cam.rec #rec{background:#000}#cam.rec #rec:after{content:"";width:30px;height:30px;background:#e2001a;border-radius:4px}
+#cam.rec .idle{visibility:hidden}#cam.review video{height:calc(100% - 96px)}#cam.review .live,#cam:not(.review) .rev{display:none!important}
+#cam .hint{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.7);border-radius:10px;padding:14px;text-align:center;font-size:18px}#cam .hint:empty{display:none}
+#cam #clk{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
+</style></head><body>
+<div id="top"><header><h1>Station tour guide</h1><span id="where" class="sm" style="margin-left:auto"></span></header>
+<nav aria-label="Main"><button data-tab="map">Line map</button><button data-tab="trip">Next step</button><button data-tab="clips">My clips<span id="cn"></span></button></nav></div>
+<main id="main"></main>
+<script src="stops.js"></script>
+<script src="camera.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),main=$('#main');
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mb=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' KB':(n/1048576).toFixed(n<1e7?1:0)+' MB';
+const walk=m=>{const f=m*3.281;return (f<1000?Math.round(f/50)*50+' ft':(f/5280).toFixed(1)+' mi')+', about '+Math.max(1,Math.round(m/75))+' min'};
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const stopOf=id=>STOPS.find(s=>s.id===id);
+const stopNamed=n=>STOPS.find(s=>s.name===n);
+
+// Remembered on this phone
+const KEY='station-tour-v1';
+let st={tab:'map',stop:null,step:{},shots:{},pick:null,draft:{}};
+try{Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{}
+if(st.stop&&!stopOf(st.stop))st.stop=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
+
+// Audio and clips live in IndexedDB so they need no signal
+let idb=null;
+const openDb=new Promise(r=>{try{const q=indexedDB.open('station-tour',1);q.onupgradeneeded=()=>{q.result.createObjectStore('audio');q.result.createObjectStore('clips',{keyPath:'id'})};q.onsuccess=()=>r(idb=q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const box=async(store,mode,fn)=>{await openDb;if(!idb)throw new Error('This browser is not letting the app store files.');return new Promise((ok,no)=>{const t=idb.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error||new Error('Storage failed'))})};
+let saved=new Set(),clips=[];
+
+// Shared parts, present only when signed in
+let db=null,assets=null,editor=false,videos={},sent=[];
+let busy={},note={};
+sent=Array.isArray(st.sent)?st.sent:[];
+
+const Pin=(x,y,t,u,on)=>`<g transform="translate(${x},${y}) scale(${u})"><circle r="13" fill="${on?'var(--red)':'var(--field)'}" stroke="#fff" stroke-width="2.5"/><text y="5" text-anchor="middle" font-size="14" font-weight="800" style="fill:#fff;stroke:none">${t}</text></g>`;
+
+function drawOver(){
+  const el=$('#over svg');if(!el)return;
+  const w=el.clientWidth||360,h=el.clientHeight||400,b=OVERVIEW.bb,u=Math.max((b[2]-b[0])/w,(b[3]-b[1])/h);
+  const W=w*u,H=h*u,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
+  el.setAttribute('viewBox',[cx-W/2,cy-H/2,W,H].join(' '));
+  const col={'Hudson Line':'#00985f','Harlem Line':'#1f6fc4'};
+  let s=`<path d="${OVERVIEW.water}" fill="var(--water)" fill-rule="evenodd"/>`;
+  for(const[l,a]of Object.entries(OVERVIEW.lines))s+=`<polyline points="${a.map(n=>OVERVIEW.st[n].slice(0,2)).join(' ')}" fill="none" stroke="${col[l]||'#d8233f'}" stroke-width="${3*u}" stroke-linejoin="round"/>`;
+  for(const[n,p]of Object.entries(OVERVIEW.st))if(!stopNamed(n))s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${(videos[slug(n)]?6:st.pick===n?6:2.6)*u}" fill="${videos[slug(n)]||st.pick===n?'var(--red)':'var(--bg)'}" stroke="var(--ink)" stroke-width="${1.1*u}"/>`;
+  for(const n of ['Grand Central Terminal','Poughkeepsie','Wassaic','Danbury','Waterbury','New Haven Union Station','Stamford']){const p=OVERVIEW.st[n];if(p)s+=`<text x="${p[0]}" y="${p[1]-8*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${11.5*u}" stroke-width="${3*u}" style="fill:var(--soft)">${e(n.replace(' Terminal','').replace(' Union Station',''))}</text>`}
+  for(const t of STOPS){const p=OVERVIEW.st[t.name],v=videos[slug(t.name)];s+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="${st.pick===t.name?12:10}" fill="var(--red)" stroke="#fff" stroke-width="2.5"/>${v?'<path d="M-3-5L5 0L-3 5Z" fill="#fff"/>':''}</g><text x="${p[0]}" y="${p[1]+26*u}" text-anchor="middle" font-size="${14*u}" font-weight="800" stroke-width="${4*u}">${e(t.name)}</text>`}
+  el.innerHTML=s;
+  el.onclick=ev=>{const r=el.getBoundingClientRect(),x=cx-W/2+(ev.clientX-r.left)*u,y=cy-H/2+(ev.clientY-r.top)*u;let best=null,bd=1e9;
+    for(const[n,p]of Object.entries(OVERVIEW.st)){const d=Math.hypot(p[0]-x,p[1]-y)-(stopNamed(n)?14*u:0);if(d<bd){bd=d;best=n}}
+    if(bd<26*u){st.pick=best;save();render()}};
+}
+
+let whole=false;
+function drawTown(){
+  const el=$('#town svg');if(!el)return;
+  const s=stopOf(st.stop),m=s.map,k=stepOf(s),w=el.clientWidth||360,h=el.clientHeight||300;
+  const nums=d=>(d.match(/-?\d+/g)||[]).map(Number);
+  let b=m.bb.slice();
+  if(!whole&&k.leg!=null||!whole&&k.kind==='at'){
+    const a=k.kind==='at'?[m.pts[k.i].x,m.pts[k.i].y]:nums(m.legs[k.leg].d).concat([m.pts[k.leg].x,m.pts[k.leg].y,m.pts[(k.leg+1)%m.pts.length].x,m.pts[(k.leg+1)%m.pts.length].y]);
+    const X=a.filter((_,i)=>i%2===0),Y=a.filter((_,i)=>i%2),g=k.kind==='at'?95:45;b=[Math.min(...X)-g,Math.min(...Y)-g,Math.max(...X)+g,Math.max(...Y)+g]}
+  const u=Math.max((b[2]-b[0])/w,(b[3]-b[1])/h),W=w*u,H=h*u,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
+  el.setAttribute('viewBox',[cx-W/2,cy-H/2,W,H].join(' '));
+  let o=`<path d="${m.park}" fill="var(--park)"/><path d="${m.water}" fill="var(--water)" fill-rule="evenodd"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${m.foot}" stroke="var(--foot)" stroke-width="1.6"/><path d="${m.mid}" stroke="var(--road)" stroke-width="7"/><path d="${m.big}" stroke="var(--road)" stroke-width="10"/></g><path d="${m.bld}" fill="var(--bld)"/><path d="${m.rail}" fill="none" stroke="var(--rail)" stroke-width="1.8"/>`;
+  m.legs.forEach((l,i)=>{const on=i===k.leg;o+=`<path d="${l.d}" fill="none" stroke="var(--red)" stroke-width="${(on?6:2.5)*u}" stroke-linejoin="round" stroke-linecap="round" ${on?'':`stroke-dasharray="${2*u} ${6*u}" opacity=".7"`}/>`});
+  for(const[n,x,y,r]of m.labels)if(Math.abs(x-cx)<W/2&&Math.abs(y-cy)<H/2)o+=`<text transform="translate(${x},${y}) rotate(${r})" y="${4*u}" text-anchor="middle" font-size="${12*u}" stroke-width="${3*u}">${e(n)}</text>`;
+  const tgt=k.kind==='at'?k.i:k.leg!=null?(k.leg+1)%m.pts.length:0;
+  m.pts.forEach((p,i)=>{if(i!==tgt)o+=Pin(p.x,p.y,i||'S',u,false)});o+=Pin(m.pts[tgt].x,m.pts[tgt].y,tgt||'S',u*1.25,true);
+  if(geo.at){const a=m.pts[0],y=-(geo.at[0]-a.lat)*111200,x=(geo.at[1]-a.lon)*111320*Math.cos(a.lat*Math.PI/180);if(Math.hypot(x,y)<5000)o+=`<circle cx="${x}" cy="${y}" r="${9*u}" fill="#1a73e8" stroke="#fff" stroke-width="${3*u}"/>`}
+  el.innerHTML=o;
+}
+
+// Steps of one stop: the ride if it has shots, arrive, then walk and look for each place, then back
+const stepsOf=s=>[...(s.extra.ride?[{kind:'ride'}]:[]),{kind:'arrive',a:0},...s.places.flatMap((p,j)=>[{kind:'walk',leg:j,i:j+1},{kind:'at',i:j+1,a:j+1}]),{kind:'back',leg:s.places.length}];
+const stepOf=s=>{const a=stepsOf(s);return a[Math.min(st.step[s.id]||0,a.length-1)]};
+// A shot is done only when it really has a clip, on this phone or uploaded
+const onPhone=k=>clips.filter(c=>c.shot===k).length,upped=k=>sent.filter(c=>c.shot===k&&!c.test).length;
+const isOn=k=>onPhone(k)+upped(k)>0;
+const WHERE={ride:'on the way',arrive:'arriving',walk1:'the walk',back:'on the platform','x-ride':'on the way, extra','x-walk1':'the walk, extra','x-at3':'the river, extra'};
+const SHOT={};
+for(const s of STOPS){for(const p of s.places)for(const h of p.shots)SHOT[h.id]={...h,stop:s,at:p.name};for(const k in s.extra)for(const h of s.extra[k])SHOT[h.id]={...h,stop:s,at:WHERE[k],extra:k.startsWith('x-')}}
+const shotsOf=s=>Object.values(SHOT).filter(h=>h.stop===s&&!h.extra);
+const doneCount=s=>shotsOf(s).filter(h=>isOn(h.id)).length;
+const total=s=>shotsOf(s).length;
+const missing=s=>shotsOf(s).filter(h=>h.must&&!isOn(h.id));
+const has=q=>{const n=onPhone(q),u=upped(q),w=n=>n+(n>1?' clips':' clip');return[n&&w(n)+' on this phone, not sent yet',u&&w(u)+' uploaded'].filter(Boolean).join('. ')};
+const shotList=(l,msg=true)=>!l?.length?'':l.map(h=>{const q=h.id,on=isOn(q);return `<div class="shot${on?' done':''}" data-shot="${q}"><div class="t"><b>${e(h.t)}</b><span class="sm">${e(h.d)}</span>${h.len?`<br><span class="sm soft">${e(h.len)}, ${e(h.cam)}${h.must?'':'. Optional'}</span>`:''}${on?`<span class="have sm">Done: ${has(q)}</span>`:''}</div><button class="${on?'':'go'}" data-act="film" data-id="${q}" aria-label="Film: ${e(h.t)}">${on?'Film again':'Film'}</button><label class="btn file lib">From Photos<input type="file" id="f-${q}" accept="video/*,image/jpeg,image/png" multiple data-file="${q}" aria-label="Add a clip for ${e(h.t)}"></label>${onPhone(q)?`<button class="up" data-act="tab" data-id="clips">See my clips</button>`:''}</div>`}).join('')+(msg?`<p class="msg" id="cmsg">${e(note.clip)}</p>`:'');
+const tips=l=>`<p class="sm soft">${l[0].len?'Hold the phone sideways unless it says upright.':'Hold the phone sideways, 10 to 15 seconds each.'} A shot shows as done once it has a clip. Clips stay on this phone.</p>`;
+const HD='';
+const gear=l=>!l?.length?'':`<details><summary>Only if you have a ${e([...new Set(l.map(h=>h.cam==='Drone'?'drone':h.cam))].join(' or '))} today</summary><p class="sm soft">Skip this if you only have your phone. If you do film it, copy the file to your computer at home.</p>${shotList(l,false)}</details>`;
+
+// One player that survives redraws
+const au=new Audio();au.preload='auto';let auId=null,auUrl=null;
+async function load(id){if(auId===id)return;auId=id;au.pause();let src;try{src=URL.createObjectURL(new Blob([await(await fetch('audio/'+id+'.mp3')).arrayBuffer()],{type:'audio/mpeg'}))}catch{note.audio='The audio is not on this phone yet. The words are below.';const m=$('#amsg');if(m)m.textContent=note.audio;auId=null;return}
+  if(auId!==id)return;if(auUrl)URL.revokeObjectURL(auUrl);auUrl=src.startsWith('blob:')?src:null;au.preload=auUrl?'auto':'none';au.src=src;if(auUrl)au.load()}
+const clock=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+const ICON={play:'<svg viewBox="0 0 24 24"><path d="M6 3l15 9L6 21z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>'};
+function tick(){const p=$('#play');if(!p)return;const on=!au.paused;if(p.dataset.on!==String(on)){p.dataset.on=on;p.innerHTML=on?ICON.pause:ICON.play;p.setAttribute('aria-label',on?'Pause':'Play the briefing')}
+  const d=au.duration||0;$('#seek').value=d?au.currentTime/d*1000:0;$('#time').textContent=clock(d?d-au.currentTime:0)}
+for(const n of['timeupdate','play','pause','ended','loadedmetadata'])au.addEventListener(n,tick);
+au.addEventListener('error',()=>{if(auId){note.audio='This audio is not saved on your phone and could not be downloaded. The words are below.';auId=null;const m=$('#amsg');if(m)m.textContent=note.audio}});
+const player=(id,label)=>`<div class="play"><button id="play" type="button" aria-label="Play the briefing">${ICON.play}</button><div><b>${e(label)}</b><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"></div><span id="time">0:00</span></div><p class="msg" id="amsg"></p>`;
+
+function audioButton(s){return'';const all=s.audio.every(a=>saved.has(a));
+  if(busy[s.id])return `<button disabled>Saving ${e(busy[s.id])}</button>`;
+  return all?`<button data-act="clear" data-id="${s.id}">Remove saved audio</button>`:`<button data-act="save" data-id="${s.id}">Save audio, ${mb(s.bytes)}</button>`}
+const watch=n=>{const v=videos[slug(n)];return v&&/^https:\/\//.test(v.url)?`<a class="btn go" href="${e(v.url)}" target="_blank" rel="noopener">Watch the video</a>`:''};
+const ytForm=n=>editor?`<details><summary>${videos[slug(n)]?'Change the YouTube link':'Add the YouTube link'}</summary><label class="sm" for="yt">Link to the published video</label><input id="yt" type="url" placeholder="https://youtu.be/..." value="${e(st.draft[n]??videos[slug(n)]?.url??'')}"><button data-act="yt" data-id="${e(n)}">Put it on the map</button><p class="msg">${e(note.yt)}</p></details>`:'';
+
+// Position on the walking map
+const geo={id:null,at:null,msg:'',start(){if(!navigator.geolocation){this.msg='This phone does not share its position with the app.';render();return}
+  this.id=navigator.geolocation.watchPosition(p=>{this.at=[p.coords.latitude,p.coords.longitude];drawTown()},x=>{if(x.code!==1)return;navigator.geolocation.clearWatch(this.id);this.id=null;this.msg='Position is off. Turn it on in Settings, Privacy, Location Services, Safari Websites.';render()},{enableHighAccuracy:true,maximumAge:5000});render()}};
+let ready=false;
+const readyText=()=>ready?'Ready: this app now works with no signal.':'Getting ready to work with no signal. Stay on Wi-Fi and keep this open.';
+const installed=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+async function shareAll(){note.up='';const files=clips.map(c=>new File([c.blob],c.name,{type:c.type}));
+  if(!navigator.canShare?.({files})){note.up='This browser cannot save them all at once.';render();return}
+  try{await navigator.share({files});note.up='Handed to your iPhone. Check that they are in Files before you remove them here.'}catch(x){if(x.name!=='AbortError')note.up='Saving did not work. Try again.'}render()}
+
+const V={
+map(){
+  const n=st.pick,s=n&&stopNamed(n),p=n&&OVERVIEW.st[n];
+  const allSaved=STOPS.every(s=>s.audio.every(a=>saved.has(a)));
+  return `<div class="split"><div class="map" id="over"><svg role="img" aria-label="Metro-North line map with a dot for each station"></svg></div><div class="pad">
+  ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}</div>${ytForm(n)}</section>`:''}
+  ${installed()?'':'<p class="msg"><b>Put this on your Home Screen first.</b> Tap the Share button, then Add to Home Screen. Open it from the new icon, because clips filmed there stay there.</p>'}
+  <h2>Which station are you at?</h2><p class="soft">Red dots are ready to walk. Tap any dot to see it.</p>
+  ${STOPS.map(s=>`<section class="stop"><h3>${e(s.name)}</h3><p class="sm soft">${e(s.line)}. ${s.places.length} places, ${walk(s.map.legs.reduce((a,l)=>a+l.m,0))} of walking in all. ${e(s.note)}</p><div class="row"><button class="go" data-act="start" data-id="${s.id}">${st.step[s.id]?'Continue':s.extra.ride?'Start this trip':"I'm here, start"}</button>${audioButton(s)}${watch(s.name)}</div>${note[s.id]?`<p class="msg">${e(note[s.id])}</p>`:''}</section>`).join('')}
+  <p class="msg" id="ready">${readyText()}</p>
+  ${HD}
+  <p class="sm soft">Map data © OpenStreetMap contributors, Overture Maps Foundation.</p></div></div>`},
+trip(){
+  const s=stopOf(st.stop);
+  if(!s)return `<div class="pad solo"><h2>Pick your station first</h2><p>Choose where you got off on the line map, and the next step shows up here.</p><button class="go big" data-act="tab" data-id="map">Open the line map</button></div>`;
+  const a=stepsOf(s),x=Math.min(st.step[s.id]||0,a.length-1),k=a[x],m=s.map;let b='';
+  const links=q=>geo.msg?`<p class="msg">${e(geo.msg)}</p>`:geo.id==null?'<button data-act="geo" style="margin-bottom:14px">Show me on the map</button>':'<p class="sm soft">The blue dot is you.</p>';
+  const next=t=>`<button class="go big" data-act="next">${e(t)}</button>`;
+  const film=(x,t)=>s.extra[x]?`<h3>${t}</h3>${tips(s.extra[x])}${shotList(s.extra[x])}${gear(s.extra['x-'+x])}`:'';
+  if(k.kind==='ride')b=`<h2>On the way to ${e(s.name)}</h2><p>Your episode starts before you arrive. Your phone is all you need.</p>${HD}${film('ride','Take these on the platform and the train')}${next('I have arrived')}`;
+  if(k.kind==='arrive')b=`<h2>You're in ${e(s.name)}</h2><p>Listen first. It takes under a minute.</p>${s.extra.ride?'':HD}${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Film your arrival')}${next('Walk to stop 1: '+s.places[0].name)}`;
+  if(k.kind==='walk'){const p=s.places[k.i-1];b=`<h2>Next stop: ${e(p.name)}</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(p.go)}</p><p class="sm soft">GPS works without mobile data.</p>${links(m.pts[k.i])}${film('walk'+k.i,'Film this walk')}${next("I'm here")}`}
+  if(k.kind==='at'){const p=s.places[k.i-1];b=`<h2>${e(p.name)}</h2><p>${e(p.face)}</p>${player(s.audio[k.i],'About this place')}<details><summary>Read it instead</summary><p>${e(p.say)}</p></details>
+    <h3>Now take these shots</h3>${tips(p.shots)}
+    ${shotList(p.shots)}${gear(s.extra['x-at'+k.i])}
+    <h3 style="margin-top:14px">If you want to say something</h3><p class="line">${e(p.line)}</p>${next(k.i<s.places.length?'Walk to stop '+(k.i+1)+': '+s.places[k.i].name:'Next: back to the station')}`}
+  if(k.kind==='back')b=`<h2>Back to the station</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last shot')}<p>You have clips for ${doneCount(s)} of ${total(s)} shots.${missing(s).length?' Still missing: '+e(missing(s).map(h=>h.t+' ('+h.at+')').join(', '))+'.':''}</p><button class="go big" data-act="tab" data-id="clips">Finish and see my clips</button>`;
+  return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
+clips(){
+  const name=c=>{const x=SHOT[c.shot];if(/-any$/.test(c.shot))return stopOf(c.shot.slice(0,-4))?.name+'';return x?`${x.stop.name}, ${x.at}: ${x.t}`:'Other clip'};
+  const size=clips.reduce((a,c)=>a+c.size,0);
+  return `<div class="pad solo">${note.ok?`<section class="ok" role="status"><h2>Upload finished</h2><p>${e(note.ok)}</p></section>`:''}<h2>${clips.length?`${clips.length} clip${clips.length>1?'s':''} waiting on this phone`:sent.length?'Nothing left to upload':'No clips yet'}</h2>
+  <p>${clips.length?`${mb(size)} in all. They stay here with no signal.`:sent.length?`${sent.length} clip${sent.length>1?'s have':' has'} been sent. ${sent.length>1?'They are':'It is'} listed below.`:'Clips you film show up here.'}</p>
+  ${clips.length?`<button class="go big" data-act="share">Save all clips to this iPhone</button><p class="sm soft" style="margin-top:8px">Choose Save to Files. Then, on Wi-Fi, open the upload page, go to My clips, tap Add clips from Photos, pick Choose Files, and select them all. Each clip finds its own shot.</p>`:''}
+  <p class="msg" id="umsg">${e(note.up)}</p>
+  <ul>${clips.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}${c.low?'. Low quality, '+e(c.low):''}${c.err?'. '+e(c.err):''}</span></div><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`).join('')}</ul>
+  ${sent.length?`<h3 style="margin-top:24px">Uploaded, ready for editing</h3><ul>${sent.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${c.test?'Test clip, not used in the video. ':''}${e(c.name)}, ${mb(c.bytes||0)}</span></div>${(c.parts||[]).slice(0,1).map(i=>/^[\w-]+$/.test(i)?`<a class="btn" href="/_blob/${i}" target="_blank" rel="noopener">View</a>`:'').join('')}</li>`).join('')}</ul>`:''}
+  </div>`}};
+
+let last='';
+function render(){
+  const id=st.tab+st.stop+(st.step[st.stop]||0),page=document.scrollingElement,y=last===id?[main.scrollTop,$('.split>.pad')?.scrollTop||0,page.scrollTop]:[0,0,0],open=last===id?[...document.querySelectorAll('details')].map(d=>d.open):[];
+  const f=document.activeElement?.id,yt=$('#yt')?.value;last=id;
+  main.innerHTML=V[st.tab]();
+  [...document.querySelectorAll('details')].forEach((d,i)=>{if(open[i])d.open=true});
+  main.scrollTop=y[0];page.scrollTop=y[2];const p=$('.split>.pad');if(p)p.scrollTop=y[1];if(f)document.getElementById(f)?.focus({preventScroll:true});
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===st.tab));
+  $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop).name:'';
+  $('#cn').textContent=clips.length?`\u00a0(${clips.length})`:'';
+  drawOver();drawTown();
+  const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(tick);else au.pause();tick()}else au.pause();
+}
+const ro=new ResizeObserver(()=>{drawOver();drawTown()});ro.observe(main);
+
+async function saveAudio(s){busy[s.id]='0 of '+s.audio.length;note[s.id]='';render();let n=0;
+  try{for(const a of s.audio){if(!saved.has(a)){const r=await fetch('audio/'+a+'.mp3');if(!r.ok)throw new Error('Download failed');const b=await r.arrayBuffer();await box('audio','readwrite',o=>o.put(b,a));saved.add(a)}busy[s.id]=++n+' of '+s.audio.length;render()}
+    try{navigator.storage?.persist?.()}catch{}}
+  catch(x){note[s.id]='The audio did not finish saving. Check your connection and tap Save again.'}
+  delete busy[s.id];auId=null;render()}
+async function clearAudio(list){await box('audio','readwrite',o=>{for(const a of list)o.delete(a)});list.forEach(a=>saved.delete(a));auId=null;render()}
+
+const MAX=300*1048576;
+// Recording from inside a web page gives 480x360 on iPhone, so check what arrived
+async function lowRes(f){if(/^image\//.test(f.type))return'';try{const M=await getLib(),v=await new M.Input({source:new M.BlobSource(f),formats:M.ALL_FORMATS}).getPrimaryVideoTrack(),w=v.displayWidth,h=v.displayHeight;return Math.min(w,h)<700?w+' by '+h:''}catch{return''}}
+async function addClips(q,files){note.clip='';note.ok='';if(q==='any')q=(st.bulk||st.stop||STOPS[0].id)+'-any';
+  // Camera file names count up, so name order is filming order. Other names say nothing, so use the time.
+  const named=files.every(f=>/^IMG_\d+/i.test(f.name));files.sort((a,b)=>named?a.name.localeCompare(b.name,undefined,{numeric:true}):a.lastModified-b.lastModified);let n=0;
+  for(const f of files){if(files.length>1){busy.add=`Adding ${++n} of ${files.length}`;render()}
+    if(clips.concat(sent).some(c=>/-any$/.test(q)&&c.name===f.name&&c.size===f.size)){note.clip='Clips that were already here were skipped.';continue}
+    if(f.size>MAX){note.clip=`${f.name} is ${mb(f.size)}, too big for the app. Copy the file to your computer at home instead. Filming in 1080p instead of 4K keeps clips small enough.`;continue}
+    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),shot:/-any$/.test(q)&&f.name.split('_').find(x=>SHOT[x])||q,name:f.name,type:f.type,size:f.size,at:f.lastModified||Date.now(),blob:f,parts:[],low:await lowRes(f)};
+    if(c.low)note.clip=`This clip is only ${c.low}, too blurry for the video. It was probably recorded with Take Video. Film it with your Camera app and pick it from your photo library instead.`;
+    try{await box('clips','readwrite',o=>o.put(c));clips.push(c)}catch{note.clip='This clip could not be stored in the app, probably because the phone is low on space. It is still in your Photos, so add it later on Wi-Fi.'}}
+  delete busy.add;render()}
+
+// iPhone video arrives as .mov and can be large. Rewrap it as .mp4 pieces under the size limit, without re-encoding.
+/* unused here */const LIMIT=28*1048576;
+let lib;const getLib=()=>lib??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='mediabunny-1.66.5.min.js';s.onload=()=>ok(Mediabunny);s.onerror=()=>{lib=null;no(new Error('Could not load the video tool'))};document.head.append(s)});
+async function*pieces(blob){
+  if(/^image\//.test(blob.type)||(blob.type==='video/mp4'||blob.type==='video/webm')&&blob.size<=LIMIT){yield{i:0,blob};return}
+  const M=await getLib(),input=new M.Input({source:new M.BlobSource(blob),formats:M.ALL_FORMATS});
+  const v=await input.getPrimaryVideoTrack();if(!v||!v.codec)throw new Error('This file is not a video the app can read');
+  let a=await input.getPrimaryAudioTrack();if(a&&!a.codec)a=null;
+  const vs=new M.EncodedPacketSink(v),vc=await v.getDecoderConfig(),as=a&&new M.EncodedPacketSink(a),ac=a&&await a.getDecoderConfig();
+  const cuts=[];let size=0,from=null,gop=0,gopAt=0;
+  for await(const p of vs.packets(undefined,undefined,{metadataOnly:true})){
+    if(p.type==='key'){if(from===null)from=p.timestamp;else if(size+gop>LIMIT*.93&&size>0){cuts.push([from,gopAt]);from=gopAt;size=0}size+=gop;gop=0;gopAt=p.timestamp}
+    gop+=p.byteLength}
+  if(size+gop>LIMIT*.93&&size>0&&gopAt>from){cuts.push([from,gopAt]);from=gopAt}cuts.push([from,Infinity]);
+  for(let i=0;i<cuts.length;i++){const[t0,t1]=cuts[i];
+    const out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+    const V=new M.EncodedVideoPacketSource(v.codec);out.addVideoTrack(V,{rotation:v.rotation});
+    const A=a&&new M.EncodedAudioPacketSource(a.codec);if(A)out.addAudioTrack(A);
+    await out.start();
+    let p=await vs.getKeyPacket(t0),first=true,ap=as?(await as.getPacket(t0)||await as.getFirstPacket()):null,af=true;
+    const feed=async lim=>{while(ap&&ap.timestamp<lim&&ap.timestamp<t1){if(ap.timestamp>=t0){await A.add(ap.clone({timestamp:ap.timestamp-t0}),af?{decoderConfig:ac}:undefined);af=false}ap=await as.getNextPacket(ap)}};
+    while(p){if(p.type==='key'&&p.timestamp>=t1)break;await V.add(p.clone({timestamp:Math.max(0,p.timestamp-t0)}),first?{decoderConfig:vc}:undefined);first=false;await feed(p.timestamp);p=await vs.getNextPacket(p)}
+    await feed(Infinity);await out.finalize();
+    yield{i,n:cuts.length,blob:new Blob([out.target.buffer],{type:'video/mp4'})}}}
+document.addEventListener('click',async ev=>{
+  const t=ev.target.closest('[data-tab]');if(t){st.tab=t.dataset.tab;save();render();return}
+  if(ev.target.closest('#play')){if(au.paused){const p=au.play();p?.catch(()=>{const m=$('#amsg');if(m)m.textContent='The audio is still loading. Tap play again in a moment.'})}else au.pause();return}
+  const b=ev.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,s=stopOf(st.stop);
+  if(b.dataset.act!=='drop')st.sure=null;
+  switch(b.dataset.act){
+    case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
+    case'geo':geo.start();return;
+    case'share':shareAll();return;
+    case'start':st.stop=id;st.tab='trip';whole=false;break;
+    case'tab':st.tab=id;break;
+    case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
+    case'prev':st.step[s.id]=Math.max(0,(st.step[s.id]||0)-1);whole=false;break;
+    case'restart':st.step[s.id]=0;break;
+    case'whole':whole=!whole;b.textContent=whole?'Zoom to this step':'Whole walk';drawTown();return;
+    case'save':saveAudio(stopOf(id));return;
+    case'clear':clearAudio(stopOf(id).audio);return;
+    case'clearall':clearAudio([...saved]);return;
+    case'drop':if(st.sure!==id){st.sure=id;break}st.sure=null;await box('clips','readwrite',o=>o.delete(id));clips=clips.filter(c=>c.id!==id);break;
+    case'yt':{const u=$('#yt').value.trim();
+      if(!/^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?|shorts\/|live\/)|youtu\.be\/)\S+$/.test(u)){note.yt='That does not look like a YouTube link.';break}
+      try{await db.doc('videos/'+slug(id)).set({station:id,url:u,at:new Date().toISOString()});delete st.draft[id];note.yt='Saved. The dot now opens the video.'}catch{note.yt='The link was not saved. Try again.'}break}
+  }
+  save();render()});
+main.addEventListener('change',ev=>{const t=ev.target;if(t.id==='bulk'){st.bulk=t.value;save()}if(t.dataset.file&&t.files.length)addClips(t.dataset.file,[...t.files])});
+main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.currentTime=ev.target.value/1000*au.duration;if(ev.target.id==='yt'){st.draft[st.pick]=ev.target.value;save()}});
+
+render();
+navigator.storage?.persist?.().catch(()=>{});
+navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
+(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;render()})();
+(async()=>{const c=window.claude;if(!c?.use)return;
+  const user=await c.use('user');editor=(await user?.canEdit?.())??false;
+  db=await c.use('db');if(editor)assets=await c.use('assets');
+  if(!db)return render();
+  db.collection('videos').onSnapshot(q=>{videos={};q.docs.forEach(d=>videos[d.id]=d.data());render()},()=>{});
+  if(editor){
+    db.collection('clips').onSnapshot(q=>{sent=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.uploadedAt||'').localeCompare(a.uploadedAt||''));st.sent=sent.map(({id,shot,name,size,bytes,parts,test})=>({id,shot,name,size,bytes,parts,test}));save();if(!busy.up)render()},()=>{});}
+  render()})();
+}
+</script><div id="cam" role="dialog" aria-modal="true" aria-label="Film a shot">
+<video id="cv" playsinline></video>
+<div class="bar t"><p id="ct"></p><span id="clk"></span></div>
+<p class="hint" id="ch" role="status"></p>
+<div class="bar b live"><button id="cx" class="idle">Close</button><button id="rec" aria-label="Start filming"></button><button id="cf" class="idle">Flip</button></div>
+<div class="bar b rev"><button id="again">Film again</button><button id="keep" class="go">Keep this clip</button></div>
+</div>
+</body></html>
