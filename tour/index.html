@@ -56,6 +56,10 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 #cam.rec .idle{visibility:hidden}#cam.review video{height:calc(100% - 96px)}#cam.review .live,#cam:not(.review) .rev,#cam.play .rev,#cam:not(.play) .see{display:none!important}
 #cam .hint{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.7);border-radius:10px;padding:14px;text-align:center;font-size:18px}#cam .hint:empty{display:none}
 #cam #clk{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
+
+.warn{border:2px solid var(--red);border-radius:10px;padding:10px 12px;margin:10px 0}
+.picks{display:grid;gap:10px;margin:12px 0}.picks button{display:block;width:100%;text-align:left;padding:14px}.picks span{display:block;font-weight:400;margin-top:2px}
+.pad ol{padding-left:22px}.pad ol li{display:list-item;border:0;padding:0;margin:6px 0}.steps[hidden]{display:none}.pad>.big+.big{margin-top:10px}
 </style></head><body>
 <div id="top"><header><h1>Station tour guide</h1><span id="where" class="sm" style="margin-left:auto"></span></header>
 <nav aria-label="Main"><button data-tab="map">Line map</button><button data-tab="trip">Next step</button><button data-tab="clips">My clips<span id="cn"></span></button></nav></div>
@@ -102,8 +106,8 @@ function drawOver(){
   let s=`<path d="${OVERVIEW.water}" fill="var(--water)" fill-rule="evenodd"/>`;
   for(const[l,a]of Object.entries(OVERVIEW.lines))s+=`<polyline points="${a.map(n=>OVERVIEW.st[n].slice(0,2)).join(' ')}" fill="none" stroke="${col[l]||'#d8233f'}" stroke-width="${3*u}" stroke-linejoin="round"/>`;
   for(const[n,p]of Object.entries(OVERVIEW.st))if(!stopNamed(n))s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${(videos[slug(n)]?6:st.pick===n?6:2.6)*u}" fill="${videos[slug(n)]||st.pick===n?'var(--red)':'var(--bg)'}" stroke="var(--ink)" stroke-width="${1.1*u}"/>`;
-  for(const n of ['Grand Central Terminal','Poughkeepsie','Wassaic','Danbury','Waterbury','New Haven Union Station','Stamford']){const p=OVERVIEW.st[n];if(p)s+=`<text x="${p[0]}" y="${p[1]-8*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${11.5*u}" stroke-width="${3*u}" style="fill:var(--soft)">${e(n.replace(' Terminal','').replace(' Union Station',''))}</text>`}
-  for(const t of STOPS){const p=OVERVIEW.st[t.name],v=videos[slug(t.name)];s+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="${st.pick===t.name?12:10}" fill="var(--red)" stroke="#fff" stroke-width="2.5"/>${v?'<path d="M-3-5L5 0L-3 5Z" fill="#fff"/>':''}</g><text x="${p[0]}" y="${p[1]+26*u}" text-anchor="middle" font-size="${14*u}" font-weight="800" stroke-width="${4*u}">${e(t.name)}</text>`}
+  for(const n of ['Grand Central Terminal','Poughkeepsie','Wassaic','Danbury','Waterbury','Stamford']){const p=OVERVIEW.st[n];if(p)s+=`<text x="${p[0]}" y="${p[1]-8*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${11.5*u}" stroke-width="${3*u}" style="fill:var(--soft)">${e(n.replace(' Terminal','').replace(' Union Station',''))}</text>`}
+  for(const t of STOPS){const p=OVERVIEW.st[t.name],v=videos[slug(t.name)];s+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="${st.pick===t.name?12:10}" fill="var(--red)" stroke="#fff" stroke-width="2.5"/>${v?'<path d="M-3-5L5 0L-3 5Z" fill="#fff"/>':''}</g><text x="${p[0]}" y="${p[1]+26*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${14*u}" font-weight="800" stroke-width="${4*u}">${e(t.name)}</text>`}
   el.innerHTML=s;
   el.onclick=ev=>{const r=el.getBoundingClientRect(),x=cx-W/2+(ev.clientX-r.left)*u,y=cy-H/2+(ev.clientY-r.top)*u;let best=null,bd=1e9;
     for(const[n,p]of Object.entries(OVERVIEW.st)){const d=Math.hypot(p[0]-x,p[1]-y)-(stopNamed(n)?14*u:0);if(d<bd){bd=d;best=n}}
@@ -122,16 +126,17 @@ function drawTown(){
   const u=Math.max((b[2]-b[0])/w,(b[3]-b[1])/h),W=w*u,H=h*u,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
   el.setAttribute('viewBox',[cx-W/2,cy-H/2,W,H].join(' '));
   let o=`<path d="${m.park}" fill="var(--park)"/><path d="${m.water}" fill="var(--water)" fill-rule="evenodd"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${m.foot}" stroke="var(--foot)" stroke-width="1.6"/><path d="${m.mid}" stroke="var(--road)" stroke-width="7"/><path d="${m.big}" stroke="var(--road)" stroke-width="10"/></g><path d="${m.bld}" fill="var(--bld)"/><path d="${m.rail}" fill="none" stroke="var(--rail)" stroke-width="1.8"/>`;
-  m.legs.forEach((l,i)=>{const on=i===k.leg;o+=`<path d="${l.d}" fill="none" stroke="var(--red)" stroke-width="${(on?6:2.5)*u}" stroke-linejoin="round" stroke-linecap="round" ${on?'':`stroke-dasharray="${2*u} ${6*u}" opacity=".7"`}/>`});
-  for(const[n,x,y,r]of m.labels)if(Math.abs(x-cx)<W/2&&Math.abs(y-cy)<H/2)o+=`<text transform="translate(${x},${y}) rotate(${r})" y="${4*u}" text-anchor="middle" font-size="${12*u}" stroke-width="${3*u}">${e(n)}</text>`;
+  if(!s.loose)m.legs.forEach((l,i)=>{const on=i===k.leg;o+=`<path d="${l.d}" fill="none" stroke="var(--red)" stroke-width="${(on?6:2.5)*u}" stroke-linejoin="round" stroke-linecap="round" ${on?'':`stroke-dasharray="${2*u} ${6*u}" opacity=".7"`}/>`});
+  for(const[n,x,y,r]of m.labels)if((!s.loose||u<2||/^(Chapel|York|Whitney|College|Elm) /.test(n))&&Math.abs(x-cx)<W/2&&Math.abs(y-cy)<H/2)o+=`<text transform="translate(${x},${y}) rotate(${r})" y="${4*u}" text-anchor="middle" font-size="${12*u}" stroke-width="${3*u}">${e(n)}</text>`;
   const tgt=k.kind==='at'?k.i:k.leg!=null?(k.leg+1)%m.pts.length:0;
-  m.pts.forEach((p,i)=>{if(i!==tgt)o+=Pin(p.x,p.y,i||'S',u,false)});o+=Pin(m.pts[tgt].x,m.pts[tgt].y,tgt||'S',u*1.25,true);
+  const tag=i=>s.loose?(i?s.places[i-1].no||s.places[i-2].no:'P'):i||'S';
+  m.pts.forEach((p,i)=>{if(i!==tgt&&!(i&&s.places[i-1].in))o+=Pin(p.x,p.y,tag(i),u,false)});o+=Pin(m.pts[tgt].x,m.pts[tgt].y,tag(tgt),u*1.25,true);
   if(geo.at){const a=m.pts[0],y=-(geo.at[0]-a.lat)*111200,x=(geo.at[1]-a.lon)*111320*Math.cos(a.lat*Math.PI/180);if(Math.hypot(x,y)<5000)o+=`<circle cx="${x}" cy="${y}" r="${9*u}" fill="#1a73e8" stroke="#fff" stroke-width="${3*u}"/>`}
   el.innerHTML=o;
 }
 
 // Steps of one stop: the ride if it has shots, arrive, then walk and look for each place, then back
-const stepsOf=s=>[...(s.extra.ride?[{kind:'ride'}]:[]),{kind:'arrive',a:0},...s.places.flatMap((p,j)=>[{kind:'walk',leg:j,i:j+1},{kind:'at',i:j+1,a:j+1}]),{kind:'back',leg:s.places.length}];
+const stepsOf=s=>s.loose?[{kind:'ride'},{kind:'arrive',a:0},...s.places.map((p,j)=>({kind:'at',i:j+1,a:j+1})),{kind:'back'}]:[...(s.extra.ride?[{kind:'ride'}]:[]),{kind:'arrive',a:0},...s.places.flatMap((p,j)=>[{kind:'walk',leg:j,i:j+1},{kind:'at',i:j+1,a:j+1}]),{kind:'back',leg:s.places.length}];
 const stepOf=s=>{const a=stepsOf(s);return a[Math.min(st.step[s.id]||0,a.length-1)]};
 // A shot is done only when it really has a clip, on this phone or uploaded
 const onPhone=k=>clips.filter(c=>c.shot===k).length,upped=k=>sent.filter(c=>c.shot===k&&!c.test).length;
@@ -139,6 +144,9 @@ const isOn=k=>onPhone(k)+upped(k)>0;
 const WHERE={ride:'on the way',arrive:'arriving',walk1:'the walk',back:'on the platform','x-ride':'on the way, extra','x-walk1':'the walk, extra','x-at3':'the river, extra'};
 const SHOT={};
 for(const s of STOPS){for(const p of s.places)for(const h of p.shots)SHOT[h.id]={...h,stop:s,at:p.name};for(const k in s.extra)for(const h of s.extra[k])SHOT[h.id]={...h,stop:s,at:WHERE[k],extra:k.startsWith('x-')}}
+// One open slot per place, for anything that is not on the list
+const freeId=(s,i)=>`${s.id}-free-${i}`;
+for(const s of STOPS)for(let i=0;i<=s.places.length;i++)SHOT[freeId(s,i)]={id:freeId(s,i),t:'Anything you like',d:'Whatever catches your eye. It all goes into the video pile.',len:'Any length',cam:'iPhone',stop:s,at:i?s.places[i-1].name:'around',extra:true};
 const shotsOf=s=>Object.values(SHOT).filter(h=>h.stop===s&&!h.extra);
 const doneCount=s=>shotsOf(s).filter(h=>isOn(h.id)).length;
 const total=s=>shotsOf(s).length;
@@ -196,29 +204,34 @@ map(){
   const n=st.pick,s=n&&stopNamed(n),p=n&&OVERVIEW.st[n];
   const allSaved=STOPS.every(s=>s.audio.every(a=>saved.has(a)));
   return `<div class="split"><div class="map" id="over"><svg role="img" aria-label="Metro-North line map with a dot for each station"></svg></div><div class="pad">
-  ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}</div>${ytForm(n)}</section>`:''}
+  ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride||s.loose?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}</div>${ytForm(n)}</section>`:''}
   ${installed()?'':'<p class="msg"><b>Put this on your Home Screen first.</b> Tap the Share button, then Add to Home Screen. Open it from the new icon, because clips filmed there stay there.</p>'}
-  <h2>Which station are you at?</h2><p class="soft">Red dots are ready to walk. Tap any dot to see it.</p>
-  ${STOPS.map(s=>`<section class="stop"><h3>${e(s.name)}</h3><p class="sm soft">${e(s.line)}. ${s.places.length} places, ${walk(s.map.legs.reduce((a,l)=>a+l.m,0))} of walking in all. ${e(s.note)}</p><div class="row"><button class="go" data-act="start" data-id="${s.id}">${st.step[s.id]?'Continue':s.extra.ride?'Start this trip':"I'm here, start"}</button>${audioButton(s)}${watch(s.name)}</div>${note[s.id]?`<p class="msg">${e(note[s.id])}</p>`:''}</section>`).join('')}
+  <h2>Where are you going?</h2><p class="soft">Red dots are ready to walk. Tap any dot to see it.</p>
+  ${STOPS.map(s=>`<section class="stop"><h3>${e(s.name)}</h3><p class="sm soft">${e(s.line)}. ${s.loose?'':`${s.places.length} places, ${walk(s.map.legs.reduce((a,l)=>a+l.m,0))} of walking in all. `}${e(s.note)}</p><div class="row"><button class="go" data-act="start" data-id="${s.id}">${st.step[s.id]?'Continue':s.extra.ride||s.loose?'Start this trip':"I'm here, start"}</button>${audioButton(s)}${watch(s.name)}</div>${note[s.id]?`<p class="msg">${e(note[s.id])}</p>`:''}</section>`).join('')}
   <p class="msg" id="ready">${readyText()}</p>
   ${HD}
   <p class="sm soft">Map data © OpenStreetMap contributors, Overture Maps Foundation.</p></div></div>`},
 trip(){
   const s=stopOf(st.stop);
-  if(!s)return `<div class="pad solo"><h2>Pick your station first</h2><p>Choose where you got off on the line map, and the next step shows up here.</p><button class="go big" data-act="tab" data-id="map">Open the line map</button></div>`;
+  if(!s)return `<div class="pad solo"><h2>Pick your station first</h2><p>Choose where you are on the map, and the next step shows up here.</p><button class="go big" data-act="tab" data-id="map">Open the line map</button></div>`;
   const a=stepsOf(s),x=Math.min(st.step[s.id]||0,a.length-1),k=a[x],m=s.map;let b='';
   const links=q=>geo.msg?`<p class="msg">${e(geo.msg)}</p>`:geo.id==null?'<button data-act="geo" style="margin-bottom:14px">Show me on the map</button>':'<p class="sm soft">The blue dot is you.</p>';
   const next=t=>`<button class="go big" data-act="next">${e(t)}</button>`;
+  const free=i=>shotList([SHOT[freeId(s,i)]],false),warn=t=>t?`<p class="warn" role="note"><b>${e(t.split('. ')[0])}.</b> ${e(t.split('. ').slice(1).join('. '))}</p>`:'';
   const film=(x,t)=>s.extra[x]?`<h3>${t}</h3>${tips(s.extra[x])}${shotList(s.extra[x])}${gear(s.extra['x-'+x])}`:'';
-  if(k.kind==='ride')b=`<h2>On the way to ${e(s.name)}</h2><p>Your episode starts before you arrive. Your phone is all you need.</p>${HD}${film('ride','Take these on the platform and the train')}${next('I have arrived')}`;
-  if(k.kind==='arrive')b=`<h2>You're in ${e(s.name)}</h2><p>Listen first. It takes under a minute.</p>${s.extra.ride?'':HD}${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Film your arrival')}${next('Walk to stop 1: '+s.places[0].name)}`;
-  if(k.kind==='walk'){const p=s.places[k.i-1];b=`<h2>Next stop: ${e(p.name)}</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(p.go)}</p><p class="sm soft">GPS works without mobile data.</p>${links(m.pts[k.i])}${film('walk'+k.i,'Film this walk')}${next("I'm here")}`}
-  if(k.kind==='at'){const p=s.places[k.i-1];b=`<h2>${e(p.name)}</h2><p>${e(p.face)}</p>${player(s.audio[k.i],'About this place')}<details><summary>Read it instead</summary><p>${e(p.say)}</p></details>
+  if(s.loose&&k.kind==='ride')b=`<h2>Drive to ${e(s.name)}</h2><p><b>${e(s.dest)}</b></p><ol>${s.drive.map(d=>`<li>${e(d)}</li>`).join('')}</ol>${warn(s.rule)}<p class="sm soft">Set your car's or phone's directions before you leave Wi-Fi.</p>${next('I have parked')}`;
+  else if(s.loose&&k.kind==='arrive')b=`<h2>Where do you want to go?</h2><p>Tap a place. You can come back here and pick another one at any time.</p>${warn(s.rule)}<div class="picks">${s.places.map((p,j)=>p.in?'':`<button data-act="goto" data-id="${j+2}"><b>${p.no}. ${e(p.name)}</b><span class="sm">${e(p.hint)}</span></button>`).join('')}</div>${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Between the places')}${free(0)}<button data-act="goto" data-id="${s.places.length+2}">I am done, back to my car</button>`;
+  else if(s.loose&&k.kind==='at'){const p=s.places[k.i-1],after=s.places[k.i],home='<button class="big" data-act="goto" data-id="1">Pick another place</button>';b=`<h2>${e(p.name)}</h2>${warn(p.rule)}<p>${e(p.go)}</p><p>${e(p.face)}</p>${player(s.audio[k.i],p.in?'What to look for inside':'About this place')}<details><summary>Read it instead</summary><p>${e(p.say)}</p></details>${p.in?'':`<h3>Ideas to film outside</h3><p class="sm soft">Film any of these, or none. Hold the phone sideways unless it says upright.</p>${shotList(p.shots)}${free(k.i)}<h3 style="margin-top:14px">If you want to say something</h3><p class="line">${e(p.line)}</p>`}${after?.in?next('Go inside and listen'):''}${home}`}
+  else if(s.loose)b=`<h2>Back to your car</h2><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last idea')}<p>Your clips are kept on this phone. Upload them at home on Wi-Fi.</p><button class="go big" data-act="tab" data-id="clips">See my clips</button><button class="big" data-act="goto" data-id="1">Pick another place</button>`;
+  else if(k.kind==='ride')b=`<h2>On the way to ${e(s.name)}</h2><p>Your episode starts before you arrive. Your phone is all you need.</p>${HD}${film('ride','Take these on the platform and the train')}${next('I have arrived')}`;
+  else if(k.kind==='arrive')b=`<h2>You're in ${e(s.name)}</h2><p>Listen first. It takes under a minute.</p>${s.extra.ride?'':HD}${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Film your arrival')}${next('Walk to stop 1: '+s.places[0].name)}`;
+  else if(k.kind==='walk'){const p=s.places[k.i-1];b=`<h2>Next stop: ${e(p.name)}</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(p.go)}</p><p class="sm soft">GPS works without mobile data.</p>${links(m.pts[k.i])}${film('walk'+k.i,'Film this walk')}${next("I'm here")}`}
+  else if(k.kind==='at'){const p=s.places[k.i-1];b=`<h2>${e(p.name)}</h2><p>${e(p.face)}</p>${player(s.audio[k.i],'About this place')}<details><summary>Read it instead</summary><p>${e(p.say)}</p></details>
     <h3>Now take these shots</h3>${tips(p.shots)}
-    ${shotList(p.shots)}${gear(s.extra['x-at'+k.i])}
+    ${shotList(p.shots)}${free(k.i)}${gear(s.extra['x-at'+k.i])}
     <h3 style="margin-top:14px">If you want to say something</h3><p class="line">${e(p.line)}</p>${next(k.i<s.places.length?'Walk to stop '+(k.i+1)+': '+s.places[k.i].name:'Next: back to the station')}`}
-  if(k.kind==='back')b=`<h2>Back to the station</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last shot')}<p>You have clips for ${doneCount(s)} of ${total(s)} shots.${missing(s).length?' Still missing: '+e(missing(s).map(h=>h.t+' ('+h.at+')').join(', '))+'.':''}</p><button class="go big" data-act="tab" data-id="clips">Finish and see my clips</button>`;
-  return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
+  else if(k.kind==='back')b=`<h2>Back to the station</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last shot')}<p>You have clips for ${doneCount(s)} of ${total(s)} shots.${missing(s).length?' Still missing: '+e(missing(s).map(h=>h.t+' ('+h.at+')').join(', '))+'.':''}</p><button class="go big" data-act="tab" data-id="clips">Finish and see my clips</button>`;
+  return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'||s.loose&&k.kind==='back'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" ${s.loose?'hidden':''} role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${s.loose&&x>1?'':x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
 clips(){
   const name=c=>{const x=SHOT[c.shot];if(/-any$/.test(c.shot))return stopOf(c.shot.slice(0,-4))?.name+'';return x?`${x.stop.name}, ${x.at}: ${x.t}`:'Other clip'};
   const all=clips,kept=all.filter(gone);{const clips=all.filter(c=>!gone(c));
@@ -309,6 +322,7 @@ document.addEventListener('click',async ev=>{
     case'reshare':shareAll(clips.filter(gone));return;
     case'start':st.stop=id;st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
+    case'goto':st.step[s.id]=+id;whole=false;note.clip='';break;
     case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
     case'prev':st.step[s.id]=Math.max(0,(st.step[s.id]||0)-1);whole=false;break;
     case'restart':st.step[s.id]=0;break;
