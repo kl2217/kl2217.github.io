@@ -60,6 +60,7 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 .warn{border:2px solid var(--red);border-radius:10px;padding:10px 12px;margin:10px 0}
 .picks{display:grid;gap:10px;margin:12px 0}.picks button{display:block;width:100%;text-align:left;padding:14px}.picks span{display:block;font-weight:400;margin-top:2px}
 .pad ol{padding-left:22px}.pad ol li{display:list-item;border:0;padding:0;margin:6px 0}.steps[hidden]{display:none}.pad>.big+.big{margin-top:10px}
+#code{font:600 18px Overpass,sans-serif;letter-spacing:.06em;width:100%;min-height:46px;border:2px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 12px;margin:4px 0 10px}
 </style></head><body>
 <div id="top"><header><h1>Station tour guide</h1><span id="where" class="sm" style="margin-left:auto"></span></header>
 <nav aria-label="Main"><button data-tab="map">Line map</button><button data-tab="trip">Next step</button><button data-tab="clips">My clips<span id="cn"></span></button></nav></div>
@@ -67,6 +68,7 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 <script src="stops.js"></script>
 <script src="camera.js"></script>
 <script src="drive.js"></script>
+<script src="stories.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),main=$('#main');
@@ -81,7 +83,6 @@ const stopNamed=n=>STOPS.find(s=>s.name===n);
 const KEY='station-tour-v1';
 let st={tab:'map',stop:null,step:{},shots:{},pick:null,draft:{}};
 try{Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{}
-if(st.stop&&!stopOf(st.stop))st.stop=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
 
 // Audio and clips live in IndexedDB so they need no signal
@@ -107,7 +108,7 @@ function drawOver(){
   for(const[l,a]of Object.entries(OVERVIEW.lines))s+=`<polyline points="${a.map(n=>OVERVIEW.st[n].slice(0,2)).join(' ')}" fill="none" stroke="${col[l]||'#d8233f'}" stroke-width="${3*u}" stroke-linejoin="round"/>`;
   for(const[n,p]of Object.entries(OVERVIEW.st))if(!stopNamed(n))s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${(videos[slug(n)]?6:st.pick===n?6:2.6)*u}" fill="${videos[slug(n)]||st.pick===n?'var(--red)':'var(--bg)'}" stroke="var(--ink)" stroke-width="${1.1*u}"/>`;
   for(const n of ['Grand Central Terminal','Poughkeepsie','Wassaic','Danbury','Waterbury','Stamford']){const p=OVERVIEW.st[n];if(p)s+=`<text x="${p[0]}" y="${p[1]-8*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${11.5*u}" stroke-width="${3*u}" style="fill:var(--soft)">${e(n.replace(' Terminal','').replace(' Union Station',''))}</text>`}
-  for(const t of STOPS){const p=OVERVIEW.st[t.name],v=videos[slug(t.name)];s+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="${st.pick===t.name?12:10}" fill="var(--red)" stroke="#fff" stroke-width="2.5"/>${v?'<path d="M-3-5L5 0L-3 5Z" fill="#fff"/>':''}</g><text x="${p[0]}" y="${p[1]+26*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${14*u}" font-weight="800" stroke-width="${4*u}">${e(t.name)}</text>`}
+  for(const t of STOPS){const p=OVERVIEW.st[t.name],v=videos[slug(t.name)];s+=`<g transform="translate(${p[0]},${p[1]}) scale(${u})"><circle r="${st.pick===t.name?12:10}" fill="var(--red)" stroke="#fff" stroke-width="2.5"/>${v?'<path d="M-3-5L5 0L-3 5Z" fill="#fff"/>':''}</g><text x="${p[0]+(t.loose?12*u:0)}" y="${p[1]+(t.loose?-17-17*STOPS.slice(STOPS.indexOf(t)+1).filter(o=>o.loose&&Math.hypot(OVERVIEW.st[o.name][0]-p[0],OVERVIEW.st[o.name][1]-p[1])<60*u).length:26)*u}" text-anchor="${p[0]>380?'end':'middle'}" font-size="${14*u}" font-weight="800" stroke-width="${4*u}">${e(t.name)}</text>`}
   el.innerHTML=s;
   el.onclick=ev=>{const r=el.getBoundingClientRect(),x=cx-W/2+(ev.clientX-r.left)*u,y=cy-H/2+(ev.clientY-r.top)*u;let best=null,bd=1e9;
     for(const[n,p]of Object.entries(OVERVIEW.st)){const d=Math.hypot(p[0]-x,p[1]-y)-(stopNamed(n)?14*u:0);if(d<bd){bd=d;best=n}}
@@ -129,8 +130,8 @@ function drawTown(){
   if(!s.loose)m.legs.forEach((l,i)=>{const on=i===k.leg;o+=`<path d="${l.d}" fill="none" stroke="var(--red)" stroke-width="${(on?6:2.5)*u}" stroke-linejoin="round" stroke-linecap="round" ${on?'':`stroke-dasharray="${2*u} ${6*u}" opacity=".7"`}/>`});
   for(const[n,x,y,r]of m.labels)if((!s.loose||u<2||/^(Chapel|York|Whitney|College|Elm) /.test(n))&&Math.abs(x-cx)<W/2&&Math.abs(y-cy)<H/2)o+=`<text transform="translate(${x},${y}) rotate(${r})" y="${4*u}" text-anchor="middle" font-size="${12*u}" stroke-width="${3*u}">${e(n)}</text>`;
   const tgt=k.kind==='at'?k.i:k.leg!=null?(k.leg+1)%m.pts.length:0;
-  const tag=i=>s.loose?(i?s.places[i-1].no||s.places[i-2].no:'P'):i||'S';
-  m.pts.forEach((p,i)=>{if(i!==tgt&&!(i&&s.places[i-1].in))o+=Pin(p.x,p.y,tag(i),u,false)});o+=Pin(m.pts[tgt].x,m.pts[tgt].y,tag(tgt),u*1.25,true);
+  const tag=i=>s.loose?(i?s.places[i-1].no||s.places[i-2].no:s.here?'':'P'):i||'S';
+  m.pts.forEach((p,i)=>{if(s.here&&!i)return;if(i!==tgt&&!(i&&s.places[i-1].in))o+=Pin(p.x,p.y,tag(i),u,false)});if(tgt||!s.here)o+=Pin(m.pts[tgt].x,m.pts[tgt].y,tag(tgt),u*1.25,true);
   if(geo.at){const a=m.pts[0],y=-(geo.at[0]-a.lat)*111200,x=(geo.at[1]-a.lon)*111320*Math.cos(a.lat*Math.PI/180);if(Math.hypot(x,y)<5000)o+=`<circle cx="${x}" cy="${y}" r="${9*u}" fill="#1a73e8" stroke="#fff" stroke-width="${3*u}"/>`}
   el.innerHTML=o;
 }
@@ -143,10 +144,24 @@ const onPhone=k=>clips.filter(c=>c.shot===k).length,upped=k=>sent.filter(c=>c.sh
 const isOn=k=>onPhone(k)+upped(k)>0;
 const WHERE={ride:'on the way',arrive:'arriving',walk1:'the walk',back:'on the platform','x-ride':'on the way, extra','x-walk1':'the walk, extra','x-at3':'the river, extra'};
 const SHOT={};
-for(const s of STOPS){for(const p of s.places)for(const h of p.shots)SHOT[h.id]={...h,stop:s,at:p.name};for(const k in s.extra)for(const h of s.extra[k])SHOT[h.id]={...h,stop:s,at:WHERE[k],extra:k.startsWith('x-')}}
+const listShots=s=>{for(const p of s.places)for(const h of p.shots)SHOT[h.id]={...h,stop:s,at:p.name};for(const k in s.extra)for(const h of s.extra[k])SHOT[h.id]={...h,stop:s,at:WHERE[k],extra:k.startsWith('x-')};
+  for(let i=0;i<=s.places.length;i++)SHOT[freeId(s,i)]={id:freeId(s,i),t:'Anything you like',d:'Whatever catches your eye. It all goes into the video pile.',len:'Any length',cam:'iPhone',stop:s,at:i?s.places[i-1].name:'around',extra:true}};
 // One open slot per place, for anything that is not on the list
 const freeId=(s,i)=>`${s.id}-free-${i}`;
-for(const s of STOPS)for(let i=0;i<=s.places.length;i++)SHOT[freeId(s,i)]={id:freeId(s,i),t:'Anything you like',d:'Whatever catches your eye. It all goes into the video pile.',len:'Any length',cam:'iPhone',stop:s,at:i?s.places[i-1].name:'around',extra:true};
+STOPS.forEach(listShots);
+// Nearby stories widen the map so their dot shows. Far away ones are still in the list.
+function addStory({stop:s,dot}){if(stopOf(s.id))return;STOPS.unshift(s);listShots(s);OVERVIEW.st[s.name]=[...dot,s.line];const b=OVERVIEW.bb,[x,y]=dot,m=45;
+  if(x>b[0]-250&&x<b[2]+250&&y>b[1]-250&&y<b[3]+250)OVERVIEW.bb=[Math.min(b[0],x-m),Math.min(b[1],y-m),Math.max(b[2],x+m),Math.max(b[3],y+m)]}
+// The copy has to start inside the tap, so the position is handed over as a promise
+async function copyWhere(){const say=m=>{note.where=m;const p=$('#wmsg');if(p)p.textContent=m};say('Finding where you are');
+  const spot=new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok(`Make me a story about where I am: ${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (within ${Math.round(p.coords.accuracy)} m)`),no,{enableHighAccuracy:true,timeout:20000}):no());spot.catch(()=>{});
+  let copied=true;try{await navigator.clipboard.write([new ClipboardItem({'text/plain':spot.then(t=>new Blob([t],{type:'text/plain'}))})])}catch{copied=false}
+  try{const t=await spot;say(copied?`Copied. Paste it into the chat. ${t}`:`Press and hold to copy this: ${t}`)}catch{say('Your position is off. Say the name of the place in the chat instead.')}}
+async function getStories(){if(busy.story)return;const typed=$('#code')?.value||'';note.story='';busy.story='Looking for stories';render();
+  try{const n=await stories.fresh(box,typed,t=>{busy.story=t;render()});n.forEach(addStory);if(n.length)st.pick=n[n.length-1].stop.name;
+    note.story=n.length?`${n[n.length-1].stop.name} is ready and saved on this phone.`:'There are no new stories yet.';save()}
+  catch(x){note.story=x.say||'The story did not arrive. Try again in a moment.'}
+  delete busy.story;render()}
 const shotsOf=s=>Object.values(SHOT).filter(h=>h.stop===s&&!h.extra);
 const doneCount=s=>shotsOf(s).filter(h=>isOn(h.id)).length;
 const total=s=>shotsOf(s).length;
@@ -159,7 +174,7 @@ const gear=l=>!l?.length?'':`<details><summary>Only if you have a ${e([...new Se
 
 // One player that survives redraws
 const au=new Audio();au.preload='auto';let auId=null,auUrl=null;
-async function load(id){if(auId===id)return;auId=id;au.pause();let src;try{src=URL.createObjectURL(new Blob([await(await fetch('audio/'+id+'.mp3')).arrayBuffer()],{type:'audio/mpeg'}))}catch{note.audio='The audio is not on this phone yet. The words are below.';const m=$('#amsg');if(m)m.textContent=note.audio;auId=null;return}
+async function load(id){if(auId===id)return;auId=id;au.pause();let src;try{src=URL.createObjectURL(stories.sound(id)||new Blob([await(await fetch('audio/'+id+'.mp3')).arrayBuffer()],{type:'audio/mpeg'}))}catch{note.audio='The audio is not on this phone yet. The words are below.';const m=$('#amsg');if(m)m.textContent=note.audio;auId=null;return}
   if(auId!==id)return;if(auUrl)URL.revokeObjectURL(auUrl);auUrl=src.startsWith('blob:')?src:null;au.preload=auUrl?'auto':'none';au.src=src;if(auUrl)au.load()}
 const clock=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 const ICON={play:'<svg viewBox="0 0 24 24"><path d="M6 3l15 9L6 21z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>'};
@@ -207,6 +222,7 @@ map(){
   ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride||s.loose?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}</div>${ytForm(n)}</section>`:''}
   ${installed()?'':'<p class="msg"><b>Put this on your Home Screen first.</b> Tap the Share button, then Add to Home Screen. Open it from the new icon, because clips filmed there stay there.</p>'}
   <h2>Where are you going?</h2><p class="soft">Red dots are ready to walk. Tap any dot to see it.</p>
+  <section class="pick"><h3>Somewhere new?</h3><p class="sm soft">Copy where you are, paste it into the chat and say what interests you. When the story is ready, get it here. Each one uses 1 to 2 MB of data.</p><div class="row"><button data-act="where">Copy where I am</button></div><p class="msg" role="status" id="wmsg">${e(note.where)}</p>${stories.hasCode()?'':'<label class="sm" for="code">Your story code, only needed once</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">'}<button data-act="story" ${busy.story?'disabled':''}>${e(busy.story||'Get new stories')}</button><p class="msg" role="status">${e(note.story)}</p></section>
   ${STOPS.map(s=>`<section class="stop"><h3>${e(s.name)}</h3><p class="sm soft">${e(s.line)}. ${s.loose?'':`${s.places.length} places, ${walk(s.map.legs.reduce((a,l)=>a+l.m,0))} of walking in all. `}${e(s.note)}</p><div class="row"><button class="go" data-act="start" data-id="${s.id}">${st.step[s.id]?'Continue':s.extra.ride||s.loose?'Start this trip':"I'm here, start"}</button>${audioButton(s)}${watch(s.name)}</div>${note[s.id]?`<p class="msg">${e(note[s.id])}</p>`:''}</section>`).join('')}
   <p class="msg" id="ready">${readyText()}</p>
   ${HD}
@@ -220,9 +236,9 @@ trip(){
   const free=i=>shotList([SHOT[freeId(s,i)]],false),warn=t=>t?`<p class="warn" role="note"><b>${e(t.split('. ')[0])}.</b> ${e(t.split('. ').slice(1).join('. '))}</p>`:'';
   const film=(x,t)=>s.extra[x]?`<h3>${t}</h3>${tips(s.extra[x])}${shotList(s.extra[x])}${gear(s.extra['x-'+x])}`:'';
   if(s.loose&&k.kind==='ride')b=`<h2>Drive to ${e(s.name)}</h2><p><b>${e(s.dest)}</b></p><ol>${s.drive.map(d=>`<li>${e(d)}</li>`).join('')}</ol>${warn(s.rule)}<p class="sm soft">Set your car's or phone's directions before you leave Wi-Fi.</p>${next('I have parked')}`;
-  else if(s.loose&&k.kind==='arrive')b=`<h2>Where do you want to go?</h2><p>Tap a place. You can come back here and pick another one at any time.</p>${warn(s.rule)}<div class="picks">${s.places.map((p,j)=>p.in?'':`<button data-act="goto" data-id="${j+2}"><b>${p.no}. ${e(p.name)}</b><span class="sm">${e(p.hint)}</span></button>`).join('')}</div>${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Between the places')}${free(0)}<button data-act="goto" data-id="${s.places.length+2}">I am done, back to my car</button>`;
+  else if(s.loose&&k.kind==='arrive')b=`<h2>Where do you want to go?</h2><p>Tap a place. You can come back here and pick another one at any time.</p>${warn(s.rule)}<div class="picks">${s.places.map((p,j)=>p.in?'':`<button data-act="goto" data-id="${j+2}"><b>${p.no}. ${e(p.name)}</b><span class="sm">${e(p.hint)}</span></button>`).join('')}</div>${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Between the places')}${free(0)}<button data-act="goto" data-id="${s.places.length+2}">${s.here?'I am done here':'I am done, back to my car'}</button>`;
   else if(s.loose&&k.kind==='at'){const p=s.places[k.i-1],after=s.places[k.i],home='<button class="big" data-act="goto" data-id="1">Pick another place</button>';b=`<h2>${e(p.name)}</h2>${warn(p.rule)}<p>${e(p.go)}</p><p>${e(p.face)}</p>${player(s.audio[k.i],p.in?'What to look for inside':'About this place')}<details><summary>Read it instead</summary><p>${e(p.say)}</p></details>${p.in?'':`<h3>Ideas to film outside</h3><p class="sm soft">Film any of these, or none. Hold the phone sideways unless it says upright.</p>${shotList(p.shots)}${free(k.i)}<h3 style="margin-top:14px">If you want to say something</h3><p class="line">${e(p.line)}</p>`}${after?.in?next('Go inside and listen'):''}${home}`}
-  else if(s.loose)b=`<h2>Back to your car</h2><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last idea')}<p>Your clips are kept on this phone. Upload them at home on Wi-Fi.</p><button class="go big" data-act="tab" data-id="clips">See my clips</button><button class="big" data-act="goto" data-id="1">Pick another place</button>`;
+  else if(s.loose)b=`<h2>${s.here?'Before you leave':'Back to your car'}</h2><p>${e(s.back)}</p>${s.here?'':links(m.pts[0])}${film('back','One last idea')}<p>Your clips are kept on this phone. Upload them at home on Wi-Fi.</p><button class="go big" data-act="tab" data-id="clips">See my clips</button><button class="big" data-act="goto" data-id="1">Pick another place</button>`;
   else if(k.kind==='ride')b=`<h2>On the way to ${e(s.name)}</h2><p>Your episode starts before you arrive. Your phone is all you need.</p>${HD}${film('ride','Take these on the platform and the train')}${next('I have arrived')}`;
   else if(k.kind==='arrive')b=`<h2>You're in ${e(s.name)}</h2><p>Listen first. It takes under a minute.</p>${s.extra.ride?'':HD}${player(s.audio[0],'Welcome to '+s.name)}<details><summary>Read it instead</summary><p>${e(s.intro)}</p></details>${film('arrive','Film your arrival')}${next('Walk to stop 1: '+s.places[0].name)}`;
   else if(k.kind==='walk'){const p=s.places[k.i-1];b=`<h2>Next stop: ${e(p.name)}</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(p.go)}</p><p class="sm soft">GPS works without mobile data.</p>${links(m.pts[k.i])}${film('walk'+k.i,'Film this walk')}${next("I'm here")}`}
@@ -231,7 +247,7 @@ trip(){
     ${shotList(p.shots)}${free(k.i)}${gear(s.extra['x-at'+k.i])}
     <h3 style="margin-top:14px">If you want to say something</h3><p class="line">${e(p.line)}</p>${next(k.i<s.places.length?'Walk to stop '+(k.i+1)+': '+s.places[k.i].name:'Next: back to the station')}`}
   else if(k.kind==='back')b=`<h2>Back to the station</h2><p class="soft">${walk(m.legs[k.leg].m)}</p><p>${e(s.back)}</p>${links(m.pts[0])}${film('back','One last shot')}<p>You have clips for ${doneCount(s)} of ${total(s)} shots.${missing(s).length?' Still missing: '+e(missing(s).map(h=>h.t+' ('+h.at+')').join(', '))+'.':''}</p><button class="go big" data-act="tab" data-id="clips">Finish and see my clips</button>`;
-  return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'||s.loose&&k.kind==='back'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" ${s.loose?'hidden':''} role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${s.loose&&x>1?'':x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
+  return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'||s.loose&&k.kind==='back'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" ${s.loose?'hidden':''} role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${s.loose&&(x>1||s.here)?'':x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
 clips(){
   const name=c=>{const x=SHOT[c.shot];if(/-any$/.test(c.shot))return stopOf(c.shot.slice(0,-4))?.name+'';return x?`${x.stop.name}, ${x.at}: ${x.t}`:'Other clip'};
   const all=clips,kept=all.filter(gone);{const clips=all.filter(c=>!gone(c));
@@ -255,7 +271,7 @@ function render(){
   [...document.querySelectorAll('details')].forEach((d,i)=>{if(open[i])d.open=true});
   main.scrollTop=y[0];page.scrollTop=y[2];const p=$('.split>.pad');if(p)p.scrollTop=y[1];if(f)document.getElementById(f)?.focus({preventScroll:true});
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===st.tab));
-  $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop).name:'';
+  $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop)?.name||'':'';
   {const n=clips.filter(c=>!gone(c)).length;$('#cn').textContent=n?`\u00a0(${n})`:''};
   drawOver();drawTown();
   const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(tick);else au.pause();tick()}else au.pause();
@@ -314,13 +330,15 @@ document.addEventListener('click',async ev=>{
   if(!['drop','free'].includes(b.dataset.act))st.sure=null;
   switch(b.dataset.act){
     case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
+    case'story':getStories();return;
+    case'where':copyWhere();return;
     case'geo':geo.start();return;
     case'play':{const c=clips.find(c=>c.id===id);if(c)playClip(c.blob,SHOT[c.shot]?.t||c.name)}return;
     case'up':uploadAll();return;
     case'free':if(st.sure!=='free'){st.sure='free';break}st.sure=null;for(const c of clips.filter(c=>c.up))await box('clips','readwrite',o=>o.delete(c.id));clips=clips.filter(c=>!c.up);break;
     case'share':shareAll(clips.filter(c=>!gone(c)));return;
     case'reshare':shareAll(clips.filter(gone));return;
-    case'start':st.stop=id;st.tab='trip';whole=false;break;
+    case'start':st.stop=id;if(stopOf(id).here&&st.step[id]==null)st.step[id]=1;st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
     case'goto':st.step[s.id]=+id;whole=false;note.clip='';break;
     case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
@@ -344,7 +362,7 @@ navigator.storage?.persist?.().catch(()=>{});
 if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on')&&!busy.up)location.reload()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
-(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll())}catch{}auId=null;
+(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll());(await stories.saved(box)).forEach(addStory)}catch{}if(st.stop&&!stopOf(st.stop))st.stop=null;auId=null;
   if(drive.result){st.tab='clips';if(drive.result==='in'){uploadAll();return}note.up=drive.result==='noscope'?'Google needs the Drive box ticked. Tap Upload and tick it.':'You are not signed in, so nothing was uploaded. Tap Upload to try again.'}
   render()})();
 (async()=>{const c=window.claude;if(!c?.use)return;
