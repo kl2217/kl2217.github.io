@@ -142,7 +142,7 @@ const shotsOf=s=>Object.values(SHOT).filter(h=>h.stop===s&&!h.extra);
 const doneCount=s=>shotsOf(s).filter(h=>isOn(h.id)).length;
 const total=s=>shotsOf(s).length;
 const missing=s=>shotsOf(s).filter(h=>h.must&&!isOn(h.id));
-const has=q=>{const n=onPhone(q),u=upped(q),w=n=>n+(n>1?' clips':' clip');return[n&&w(n)+' on this phone, not sent yet',u&&w(u)+' uploaded'].filter(Boolean).join('. ')};
+const has=q=>{const n=onPhone(q),u=upped(q),w=n=>n+(n>1?' clips':' clip');return[n&&w(n)+' on this phone',u&&w(u)+' uploaded'].filter(Boolean).join('. ')};
 const shotList=(l,msg=true)=>!l?.length?'':l.map(h=>{const q=h.id,on=isOn(q);return `<div class="shot${on?' done':''}" data-shot="${q}"><div class="t"><b>${e(h.t)}</b><span class="sm">${e(h.d)}</span>${h.len?`<br><span class="sm soft">${e(h.len)}, ${e(h.cam)}${h.must?'':'. Optional'}</span>`:''}${on?`<span class="have sm">Done: ${has(q)}</span>`:''}</div><button class="${on?'':'go'}" data-act="film" data-id="${q}" aria-label="Film: ${e(h.t)}">${on?'Film again':'Film'}</button><label class="btn file lib">From Photos<input type="file" id="f-${q}" accept="video/*,image/jpeg,image/png" multiple data-file="${q}" aria-label="Add a clip for ${e(h.t)}"></label>${onPhone(q)?`<button class="up" data-act="tab" data-id="clips">See my clips</button>`:''}</div>`}).join('')+(msg?`<p class="msg" id="cmsg">${e(note.clip)}</p>`:'');
 const tips=l=>`<p class="sm soft">${l[0].len?'Hold the phone sideways unless it says upright.':'Hold the phone sideways, 10 to 15 seconds each.'} A shot shows as done once it has a clip. Clips stay on this phone.</p>`;
 const HD='';
@@ -172,9 +172,9 @@ const geo={id:null,at:null,msg:'',start(){if(!navigator.geolocation){this.msg='T
 let ready=false;
 const readyText=()=>ready?'Ready: this app now works with no signal.':'Getting ready to work with no signal. Stay on Wi-Fi and keep this open.';
 const installed=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-async function shareAll(){note.up='';const files=clips.map(c=>new File([c.blob],c.name,{type:c.type}));
+async function shareAll(list){note.up='';const files=list.map(c=>new File([c.blob],c.name,{type:c.type}));
   if(!navigator.canShare?.({files})){note.up='This browser cannot save them all at once.';render();return}
-  try{await navigator.share({files});note.up='Handed to your iPhone. Check that they are in Files before you remove them here.'}catch(x){if(x.name!=='AbortError')note.up='Saving did not work. Try again.'}render()}
+  try{await navigator.share({files});for(const c of list){c.saved=Date.now();await box('clips','readwrite',o=>o.put(c)).catch(()=>{})}note.up=`Saved to this iPhone: ${list.length} clip${list.length>1?'s':''}.`}catch(x){if(x.name!=='AbortError')note.up='Saving did not work. Try again.'}render()}
 
 const V={
 map(){
@@ -206,14 +206,17 @@ trip(){
   return `<div class="split"><div class="map" id="town"><svg role="img" aria-label="Walking map of ${e(s.name)}"></svg>${k.kind==='arrive'||k.kind==='ride'?'':`<button class="corner" data-act="whole">${whole?'Zoom to this step':'Whole walk'}</button>`}</div><div class="pad"><div class="steps" role="img" aria-label="Step ${x+1} of ${a.length}">${a.map((_,i)=>`<i class="${i<=x?'on':''}"></i>`).join('')}</div>${b}<div class="row" style="margin-top:12px">${x?'<button data-act="prev">Back a step</button><button data-act="restart">Start this stop over</button>':''}</div></div></div>`},
 clips(){
   const name=c=>{const x=SHOT[c.shot];if(/-any$/.test(c.shot))return stopOf(c.shot.slice(0,-4))?.name+'';return x?`${x.stop.name}, ${x.at}: ${x.t}`:'Other clip'};
+  const all=clips,kept=all.filter(c=>c.saved);{const clips=all.filter(c=>!c.saved);
+  const item=c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}</span></div><button class="go" data-act="play" data-id="${e(c.id)}">Play</button><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`;
   const size=clips.reduce((a,c)=>a+c.size,0);
-  return `<div class="pad solo">${note.ok?`<section class="ok" role="status"><h2>Upload finished</h2><p>${e(note.ok)}</p></section>`:''}<h2>${clips.length?`${clips.length} clip${clips.length>1?'s':''} waiting on this phone`:sent.length?'Nothing left to upload':'No clips yet'}</h2>
-  <p>${clips.length?`${mb(size)} in all. They stay here with no signal.`:sent.length?`${sent.length} clip${sent.length>1?'s have':' has'} been sent. ${sent.length>1?'They are':'It is'} listed below.`:'Clips you film show up here.'}</p>
-  ${clips.length?`<button class="go big" data-act="share">Save all clips to this iPhone</button><p class="sm soft" style="margin-top:8px">Choose Save to Files. Then, on Wi-Fi, open the upload page, go to My clips, tap Add clips from Photos, pick Choose Files, and select them all. Each clip finds its own shot.</p>`:''}
+  return `<div class="pad solo">${note.ok?`<section class="ok" role="status"><h2>Upload finished</h2><p>${e(note.ok)}</p></section>`:''}<h2>${clips.length?`${clips.length} clip${clips.length>1?'s':''} waiting on this phone`:kept.length?'All clips are saved':'No clips yet'}</h2>
+  <p>${clips.length?`${mb(size)} in all. They stay here with no signal.`:kept.length?'Nothing left to do here.':'Clips you film show up here.'}</p>
+  ${clips.length?`<button class="go big" data-act="share">${clips.length>1?`Save ${clips.length} clips`:'Save 1 clip'} to this iPhone</button><p class="sm soft" style="margin-top:8px">Choose Save to Files. Then, on Wi-Fi, open the upload page, go to My clips, tap Add clips from Photos, pick Choose Files, and select them all. Each clip finds its own shot.</p>`:''}
   <p class="msg" id="umsg">${e(note.up)}</p>
-  <ul>${clips.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${e(c.name)}, ${mb(c.size)}${c.low?'. Low quality, '+e(c.low):''}${c.err?'. '+e(c.err):''}</span></div><button class="go" data-act="play" data-id="${e(c.id)}">Play</button><button data-act="drop" data-id="${e(c.id)}">${st.sure===c.id?'Tap again to remove':'Remove'}</button></li>`).join('')}</ul>
+  <ul>${clips.map(item).join('')}</ul>
+  ${kept.length?`<details><summary>${kept.length} saved to this iPhone</summary><p class="sm soft">These are extra copies. Remove them once the video is made.</p><ul>${kept.map(item).join('')}</ul><button data-act="reshare">Save them again</button></details>`:''}
   ${sent.length?`<h3 style="margin-top:24px">Uploaded, ready for editing</h3><ul>${sent.map(c=>`<li><div><b>${e(name(c))}</b><br><span class="sm soft">${c.test?'Test clip, not used in the video. ':''}${e(c.name)}, ${mb(c.bytes||0)}</span></div>${(c.parts||[]).slice(0,1).map(i=>/^[\w-]+$/.test(i)?`<a class="btn" href="/_blob/${i}" target="_blank" rel="noopener">View</a>`:'').join('')}</li>`).join('')}</ul>`:''}
-  </div>`}};
+  </div>`}}};
 
 let last='';
 function render(){
@@ -224,7 +227,7 @@ function render(){
   main.scrollTop=y[0];page.scrollTop=y[2];const p=$('.split>.pad');if(p)p.scrollTop=y[1];if(f)document.getElementById(f)?.focus({preventScroll:true});
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===st.tab));
   $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop).name:'';
-  $('#cn').textContent=clips.length?`\u00a0(${clips.length})`:'';
+  {const n=clips.filter(c=>!c.saved).length;$('#cn').textContent=n?`\u00a0(${n})`:''};
   drawOver();drawTown();
   const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(tick);else au.pause();tick()}else au.pause();
 }
@@ -284,7 +287,8 @@ document.addEventListener('click',async ev=>{
     case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
     case'geo':geo.start();return;
     case'play':{const c=clips.find(c=>c.id===id);if(c)playClip(c.blob,SHOT[c.shot]?.t||c.name)}return;
-    case'share':shareAll();return;
+    case'share':shareAll(clips.filter(c=>!c.saved));return;
+    case'reshare':shareAll(clips.filter(c=>c.saved));return;
     case'start':st.stop=id;st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
     case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
