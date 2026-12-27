@@ -92,7 +92,7 @@ const box=async(store,mode,fn)=>{await openDb;if(!idb)throw new Error('This brow
 let saved=new Set(),clips=[];
 
 // Shared parts, present only when signed in
-let db=null,assets=null,editor=false,videos={},sent=[];
+let db=null,assets=null,editor=false,videos={"yale-new-haven":{"station":"Yale, New Haven","url":"https://youtu.be/AHRy3VPYtUA"}},sent=[];
 let busy={},note={};
 sent=Array.isArray(st.sent)?st.sent:[];
 
