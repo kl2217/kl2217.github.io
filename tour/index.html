@@ -60,7 +60,8 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 .warn{border:2px solid var(--red);border-radius:10px;padding:10px 12px;margin:10px 0}
 .picks{display:grid;gap:10px;margin:12px 0}.picks button{display:block;width:100%;text-align:left;padding:14px}.picks span{display:block;font-weight:400;margin-top:2px}
 .pad ol{padding-left:22px}.pad ol li{display:list-item;border:0;padding:0;margin:6px 0}.steps[hidden]{display:none}.pad>.big+.big{margin-top:10px}
-#code{font:600 18px Overpass,sans-serif;letter-spacing:.06em;width:100%;min-height:46px;border:2px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 12px;margin:4px 0 10px}
+#code,#place,#wish,.pick textarea{font:600 18px Overpass,sans-serif;letter-spacing:.06em;width:100%;min-height:46px;border:2px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 12px;margin:4px 0 10px}
+.pick .big{margin:4px 0 8px;font-size:17px;min-height:52px}.pick textarea{letter-spacing:0;font:15px/1.4 ui-monospace,monospace}#place,#wish{letter-spacing:0;font-weight:400}
 </style></head><body>
 <div id="top"><header><h1>Station tour guide</h1><span id="where" class="sm" style="margin-left:auto"></span></header>
 <nav aria-label="Main"><button data-tab="map">Line map</button><button data-tab="trip">Next step</button><button data-tab="clips">My clips<span id="cn"></span></button></nav></div>
@@ -69,6 +70,7 @@ svg text{font-family:Overpass,system-ui,sans-serif;paint-order:stroke;stroke:var
 <script src="camera.js"></script>
 <script src="drive.js"></script>
 <script src="stories.js"></script>
+<script src="makestory.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),main=$('#main');
@@ -150,13 +152,32 @@ const listShots=s=>{for(const p of s.places)for(const h of p.shots)SHOT[h.id]={.
 const freeId=(s,i)=>`${s.id}-free-${i}`;
 STOPS.forEach(listShots);
 // Nearby stories widen the map so their dot shows. Far away ones are still in the list.
-function addStory({stop:s,dot}){if(stopOf(s.id))return;STOPS.unshift(s);listShots(s);OVERVIEW.st[s.name]=[...dot,s.line];const b=OVERVIEW.bb,[x,y]=dot,m=45;
+function addStory({stop:s,dot}){if(stopOf(s.id))return;STOPS.unshift(s);listShots(s);if(s.own){spoken[s.audio[0]]=s.intro;s.places.forEach((p,i)=>spoken[s.audio[i+1]]=p.say)}OVERVIEW.st[s.name]=[...dot,s.line];const b=OVERVIEW.bb,[x,y]=dot,m=45;
   if(x>b[0]-250&&x<b[2]+250&&y>b[1]-250&&y<b[3]+250)OVERVIEW.bb=[Math.min(b[0],x-m),Math.min(b[1],y-m),Math.max(b[2],x+m),Math.max(b[3],y+m)]}
-// The copy has to start inside the tap, so the position is handed over as a promise
-async function copyWhere(){const say=m=>{note.where=m;const p=$('#wmsg');if(p)p.textContent=m};say('Finding where you are');
-  const spot=new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok(`Make me a story about where I am: ${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (within ${Math.round(p.coords.accuracy)} m)`),no,{enableHighAccuracy:true,timeout:20000}):no());spot.catch(()=>{});
-  let copied=true;try{await navigator.clipboard.write([new ClipboardItem({'text/plain':spot.then(t=>new Blob([t],{type:'text/plain'}))})])}catch{copied=false}
-  try{const t=await spot;say(copied?`Copied. Paste it into the chat. ${t}`:`Press and hold to copy this: ${t}`)}catch{say('Your position is off. Say the name of the place in the chat instead.')}}
+const {voice}=makeStory,spoken={};
+const AI=[['Claude','https://claude.ai/new'],['ChatGPT','https://chatgpt.com/'],['Gemini','https://gemini.google.com/app']];
+// The copy has to start inside the tap, so the text is handed over as a promise
+async function askAi(){const get=(id,n)=>($(id)?.value||'').replace(/\s+/g,' ').trim().slice(0,n),place=get('#place',160),wish=get('#wish',120);st.place=place;st.wish=wish;note.own='';note.ask=place?'Adding your position':'Finding where you are';st.asked=null;st.named=!!place;delete busy.ask;render();
+  const spot=new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{const a=[+p.coords.latitude.toFixed(4),+p.coords.longitude.toFixed(4)];st.asked=a;save();ok([...a,Math.max(10,Math.round(p.coords.accuracy))])},no,{enableHighAccuracy:true,timeout:place?8000:20000}):no()),
+    text=spot.catch(x=>{if(place)return[];throw x}).then(a=>makeStory.template(a[0],a[1],a[2],wish,place));text.catch(()=>{});
+  let ok=true;try{await navigator.clipboard.write([new ClipboardItem({'text/plain':text.then(t=>new Blob([t],{type:'text/plain'}))})])}catch{ok=false}
+  try{busy.ask=await text;note.ask=(ok?'Copied. Open your AI, paste it and send.':'Press and hold the text below to copy it. Then paste it into your AI.')+(place?'':' You can add a photo of a sign there.')+' Copy its whole answer, then come back here.';busy.manual=!ok}catch{note.ask='Your position is off, so type the name of the place above and tap again.'}render()}
+// So a wrong place with the same name is easy to spot
+const farFrom=p=>{if(!st.asked)return'';const k=makeStory.far(st.asked,[p.lat,p.lon]);return k<.3?' It is right where you are.':` It is ${(k=>k<10?k.toFixed(1):Math.round(k))(k/1.609)} miles from you.`};
+async function useStory(typed){let text=typed;note.own='';
+  if(text==null)try{text=await navigator.clipboard.readText()}catch{busy.paste=true;note.own='Paste the answer in the box below.';render();return}
+  try{const x=makeStory.build(text,st.asked,st.named?1e9:3);if(OVERVIEW.st[x.stop.name])x.stop.name=`${x.stop.name} (${STOPS.filter(s=>s.name.startsWith(x.stop.name)).length+1})`;
+    busy.own='Drawing the map';busy.paste=false;render();
+    x.stop.map=await makeStory.map(x.stop.places).catch(()=>null)||noMap(x.stop.places);
+    await box('audio','readwrite',o=>o.put(x,'own:'+x.stop.id));addStory(x);st.pick=x.stop.name;note.ask='';delete busy.ask;st.place=st.wish='';
+    note.own=`${x.stop.name} in ${x.stop.line} is ready and saved on this phone.${farFrom(x.stop.places[0])}${x.stop.map.mid||x.stop.map.big?'':' The streets did not load, so the map shows only the places.'}`;save()}
+  catch(x){note.own=x.say||'The story could not be saved. Try again.'}
+  delete busy.own;render()}
+const noMap=l=>{const k=111320*Math.cos(l[0].lat*Math.PI/180),at=l.map(q=>[Math.round((q.lon-l[0].lon)*k),Math.round((l[0].lat-q.lat)*111200)]),p=l.map((q,i)=>({n:q.name,x:at[i][0],y:at[i][1],lat:q.lat,lon:q.lon})),f=(m,i,d)=>m(...at.map(a=>a[i]))+d;
+  return{bb:[f(Math.min,0,-260),f(Math.min,1,-260),f(Math.max,0,260),f(Math.max,1,260)],water:'',park:'',bld:'',big:'',mid:'',foot:'',rail:'',labels:[],pts:[{...p[0]},...p],legs:[]}};
+// Streets that did not load the first time are tried again when the story is opened
+async function fillMap(s){if(!s?.own||s.map.mid||s.map.big||!navigator.onLine)return;const m=await makeStory.map(s.places).catch(()=>null);if(!m||!(m.mid||m.big))return;s.map=m;const k='own:'+s.id,x=await box('audio','readonly',o=>o.get(k));x.stop.map=m;await box('audio','readwrite',o=>o.put(x,k));drawTown()}
+async function dropStory(s){await box('audio','readwrite',o=>o.delete('own:'+s.id));STOPS.splice(STOPS.indexOf(s),1);delete OVERVIEW.st[s.name];st.pick=null;delete st.step[s.id];if(st.stop===s.id)st.stop=null;note.own='';save();render()}
 async function getStories(){if(busy.story)return;const typed=$('#code')?.value||'';note.story='';busy.story='Looking for stories';render();
   try{const n=await stories.fresh(box,typed,t=>{busy.story=t;render()});n.forEach(addStory);if(n.length)st.pick=n[n.length-1].stop.name;
     note.story=n.length?`${n[n.length-1].stop.name} is ready and saved on this phone.`:'There are no new stories yet.';save()}
@@ -174,7 +195,7 @@ const gear=l=>!l?.length?'':`<details><summary>Only if you have a ${e([...new Se
 
 // One player that survives redraws
 const au=new Audio();au.preload='auto';let auId=null,auUrl=null;
-async function load(id){if(auId===id)return;auId=id;au.pause();let src;try{src=URL.createObjectURL(stories.sound(id)||new Blob([await(await fetch('audio/'+id+'.mp3')).arrayBuffer()],{type:'audio/mpeg'}))}catch{note.audio='The audio is not on this phone yet. The words are below.';const m=$('#amsg');if(m)m.textContent=note.audio;auId=null;return}
+async function load(id){if(spoken[id]){au.pause();auId=id;voice.set(id,spoken[id]);return}voice.stop();voice.id=null;if(auId===id)return;auId=id;au.pause();let src;try{src=URL.createObjectURL(stories.sound(id)||new Blob([await(await fetch('audio/'+id+'.mp3')).arrayBuffer()],{type:'audio/mpeg'}))}catch{note.audio='The audio is not on this phone yet. The words are below.';const m=$('#amsg');if(m)m.textContent=note.audio;auId=null;return}
   if(auId!==id)return;if(auUrl)URL.revokeObjectURL(auUrl);auUrl=src.startsWith('blob:')?src:null;au.preload=auUrl?'auto':'none';au.src=src;if(auUrl)au.load()}
 const clock=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 const ICON={play:'<svg viewBox="0 0 24 24"><path d="M6 3l15 9L6 21z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg>'};
@@ -182,7 +203,8 @@ function tick(){const p=$('#play');if(!p)return;const on=!au.paused;if(p.dataset
   const d=au.duration||0;$('#seek').value=d?au.currentTime/d*1000:0;$('#time').textContent=clock(d?d-au.currentTime:0)}
 for(const n of['timeupdate','play','pause','ended','loadedmetadata'])au.addEventListener(n,tick);
 au.addEventListener('error',()=>{if(auId){note.audio='This audio is not saved on your phone and could not be downloaded. The words are below.';auId=null;const m=$('#amsg');if(m)m.textContent=note.audio}});
-const player=(id,label)=>`<div class="play"><button id="play" type="button" aria-label="Play the briefing">${ICON.play}</button><div><b>${e(label)}</b><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"></div><span id="time">0:00</span></div><p class="msg" id="amsg"></p>`;
+const sayBtn=()=>{const p=$('#say');if(!p)return;p.innerHTML=voice.on?ICON.pause:ICON.play;p.setAttribute('aria-label',voice.on?'Stop':'Play the briefing');$('#part').textContent=voice.list.length?`${Math.min(voice.i+1,voice.list.length)} of ${voice.list.length}`:''};
+const player=(id,label)=>spoken[id]?`<div class="play"><button id="say" type="button" aria-label="Play the briefing">${ICON.play}</button><div><b>${e(label)}</b><span class="sm" style="display:block">Read by your phone</span></div><span id="part"></span></div><p class="msg" id="amsg"></p>`:`<div class="play"><button id="play" type="button" aria-label="Play the briefing">${ICON.play}</button><div><b>${e(label)}</b><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"></div><span id="time">0:00</span></div><p class="msg" id="amsg"></p>`;
 
 function audioButton(s){return'';const all=s.audio.every(a=>saved.has(a));
   if(busy[s.id])return `<button disabled>Saving ${e(busy[s.id])}</button>`;
@@ -219,14 +241,14 @@ map(){
   const n=st.pick,s=n&&stopNamed(n),p=n&&OVERVIEW.st[n];
   const allSaved=STOPS.every(s=>s.audio.every(a=>saved.has(a)));
   return `<div class="split"><div class="map" id="over"><svg role="img" aria-label="Metro-North line map with a dot for each station"></svg></div><div class="pad">
-  ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride||s.loose?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}</div>${ytForm(n)}</section>`:''}
+  ${n&&p?`<section class="pick"><h3>${e(n)}</h3><p class="sm soft">${e(p[2])}. ${s?'Ready to walk.':videos[slug(n)]?'There is a video for this stop.':'No walk planned here yet.'}</p><div class="row">${s?`<button class="go" data-act="start" data-id="${s.id}">${s.extra.ride||s.loose?'Start this trip':"I'm at this station"}</button>`:''}${watch(n)}${s?.own&&!clips.some(c=>c.shot.startsWith(s.id+'-'))?`<button data-act="unstory" data-id="${s.id}">${st.sure==='s'+s.id?'Tap again to remove':'Remove this story'}</button>`:''}</div>${ytForm(n)}</section>`:''}
   ${installed()?'':'<p class="msg"><b>Put this on your Home Screen first.</b> Tap the Share button, then Add to Home Screen. Open it from the new icon, because clips filmed there stay there.</p>'}
   <h2>Where are you going?</h2><p class="soft">Red dots are ready to walk. Tap any dot to see it.</p>
-  <section class="pick"><h3>Somewhere new?</h3><p class="sm soft">Copy where you are, paste it into the chat and say what interests you. When the story is ready, get it here. Each one uses 1 to 2 MB of data.</p><div class="row"><button data-act="where">Copy where I am</button></div><p class="msg" role="status" id="wmsg">${e(note.where)}</p>${stories.hasCode()?'':'<label class="sm" for="code">Your story code, only needed once</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">'}<button data-act="story" ${busy.story?'disabled':''}>${e(busy.story||'Get new stories')}</button><p class="msg" role="status">${e(note.story)}</p></section>
+  <section class="pick"><h3>Somewhere new?</h3><p class="sm">Name the place and the AI you already have makes the story about it.</p><label class="sm" for="place"><b>What is this place?</b> Type it, or tap the microphone on your keyboard and say it. The town helps.</label><input id="place" type="text" maxlength="160" autocomplete="off" placeholder="New Canaan Nature Center" value="${e(st.place||'')}"><p class="sm soft">Leave it empty to use the place you are standing at.</p><label class="sm" for="wish">What interests you there? You can leave this empty.</label><input id="wish" type="text" maxlength="120" autocomplete="off" value="${e(st.wish||'')}"><button class="big" data-act="ask">1. Make a story here</button><p class="msg" role="status">${e(note.ask)}</p>${busy.ask?`${busy.manual?`<textarea readonly rows="5" aria-label="Text for your AI">${e(busy.ask)}</textarea>`:''}<div class="row" style="margin-bottom:10px">${AI.map(([n,u])=>`<a class="btn" target="_blank" rel="noopener" href="${u}">${n}</a>`).join('')}</div>`:''}<button class="big" data-act="paste" ${busy.own?'disabled':''}>${e(busy.own||'2. Paste my story')}</button><p class="msg" role="status">${e(note.own)}</p>${busy.paste?`<textarea id="answer" rows="5" aria-label="Answer from your AI"></textarea><button data-act="pasted">Use this answer</button>`:''}<details ${busy.story||note.story||stories.hasCode()?'open':''}><summary>I have a story code</summary>${stories.hasCode()?'':'<label class="sm" for="code">Your story code, only needed once</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">'}<button data-act="story" ${busy.story?'disabled':''}>${e(busy.story||'Get new stories')}</button><p class="msg" role="status">${e(note.story)}</p></details></section>
   ${STOPS.map(s=>`<section class="stop"><h3>${e(s.name)}</h3><p class="sm soft">${e(s.line)}. ${s.loose?'':`${s.places.length} places, ${walk(s.map.legs.reduce((a,l)=>a+l.m,0))} of walking in all. `}${e(s.note)}</p><div class="row"><button class="go" data-act="start" data-id="${s.id}">${st.step[s.id]?'Continue':s.extra.ride||s.loose?'Start this trip':"I'm here, start"}</button>${audioButton(s)}${watch(s.name)}</div>${note[s.id]?`<p class="msg">${e(note[s.id])}</p>`:''}</section>`).join('')}
   <p class="msg" id="ready">${readyText()}</p>
   ${HD}
-  <p class="sm soft">Map data © OpenStreetMap contributors, Overture Maps Foundation.</p></div></div>`},
+  <p class="sm soft">Map data © OpenStreetMap contributors, Overture Maps Foundation, OpenFreeMap © OpenMapTiles.</p></div></div>`},
 trip(){
   const s=stopOf(st.stop);
   if(!s)return `<div class="pad solo"><h2>Pick your station first</h2><p>Choose where you are on the map, and the next step shows up here.</p><button class="go big" data-act="tab" data-id="map">Open the line map</button></div>`;
@@ -274,7 +296,7 @@ function render(){
   $('#where').textContent=st.stop&&st.tab==='trip'?stopOf(st.stop)?.name||'':'';
   {const n=clips.filter(c=>!gone(c)).length;$('#cn').textContent=n?`\u00a0(${n})`:''};
   drawOver();drawTown();
-  const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(tick);else au.pause();tick()}else au.pause();
+  const s=stopOf(st.stop);if(st.tab==='trip'&&s){const k=stepOf(s);if(k.a!=null)load(s.audio[k.a]).then(()=>{tick();sayBtn()});else{au.pause();voice.stop()}tick()}else{au.pause();voice.stop()}
 }
 const ro=new ResizeObserver(()=>{drawOver();drawTown()});ro.observe(main);
 
@@ -326,19 +348,23 @@ async function*pieces(blob){
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-tab]');if(t){st.tab=t.dataset.tab;save();render();return}
   if(ev.target.closest('#play')){if(au.paused){const p=au.play();p?.catch(()=>{const m=$('#amsg');if(m)m.textContent='The audio is still loading. Tap play again in a moment.'})}else au.pause();return}
+  if(ev.target.closest('#say')){if(voice.on){voice.stop();sayBtn()}else if(voice.supported)voice.play(m=>{sayBtn();const p=$('#amsg');if(p)p.textContent=m||''});else $('#amsg').textContent='This phone cannot read aloud. The words are below.';return}
   const b=ev.target.closest('[data-act]');if(!b)return;const id=b.dataset.id,s=stopOf(st.stop);
-  if(!['drop','free'].includes(b.dataset.act))st.sure=null;
+  if(!['drop','free','unstory'].includes(b.dataset.act))st.sure=null;
   switch(b.dataset.act){
     case'film':film(SHOT[id],async f=>{await addClips(id,[f]);return clips.some(c=>c.name===f.name)});return;
     case'story':getStories();return;
-    case'where':copyWhere();return;
+    case'ask':askAi();return;
+    case'paste':useStory();return;
+    case'pasted':useStory($('#answer').value);return;
+    case'unstory':if(st.sure!=='s'+id){st.sure='s'+id;break}st.sure=null;dropStory(stopOf(id));return;
     case'geo':geo.start();return;
     case'play':{const c=clips.find(c=>c.id===id);if(c)playClip(c.blob,SHOT[c.shot]?.t||c.name)}return;
     case'up':uploadAll();return;
     case'free':if(st.sure!=='free'){st.sure='free';break}st.sure=null;for(const c of clips.filter(c=>c.up))await box('clips','readwrite',o=>o.delete(c.id));clips=clips.filter(c=>!c.up);break;
     case'share':shareAll(clips.filter(c=>!gone(c)));return;
     case'reshare':shareAll(clips.filter(gone));return;
-    case'start':st.stop=id;if(stopOf(id).here&&st.step[id]==null)st.step[id]=1;st.tab='trip';whole=false;break;
+    case'start':st.stop=id;if(stopOf(id).here&&st.step[id]==null)st.step[id]=1;fillMap(stopOf(id));st.tab='trip';whole=false;break;
     case'tab':st.tab=id;break;
     case'goto':st.step[s.id]=+id;whole=false;note.clip='';break;
     case'next':st.step[s.id]=(st.step[s.id]||0)+1;whole=false;note.clip='';break;
@@ -355,14 +381,14 @@ document.addEventListener('click',async ev=>{
   }
   save();render()});
 main.addEventListener('change',ev=>{const t=ev.target;if(t.id==='bulk'){st.bulk=t.value;save()}if(t.dataset.file&&t.files.length)addClips(t.dataset.file,[...t.files])});
-main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.currentTime=ev.target.value/1000*au.duration;if(ev.target.id==='yt'){st.draft[st.pick]=ev.target.value;save()}});
+main.addEventListener('input',ev=>{if(ev.target.id==='seek'&&au.duration)au.currentTime=ev.target.value/1000*au.duration;if(ev.target.id==='place'||ev.target.id==='wish'){st[ev.target.id]=ev.target.value;save()}if(ev.target.id==='yt'){st.draft[st.pick]=ev.target.value;save()}});
 
 render();
 navigator.storage?.persist?.().catch(()=>{});
 if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!$('#cam').classList.contains('on')&&!busy.up)location.reload()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})});
 navigator.serviceWorker?.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;const p=$('#ready');if(p)p.textContent=readyText()}).catch(()=>{});
-(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll());(await stories.saved(box)).forEach(addStory)}catch{}if(st.stop&&!stopOf(st.stop))st.stop=null;auId=null;
+(async()=>{try{saved=new Set(await box('audio','readonly',o=>o.getAllKeys()));clips=await box('clips','readonly',o=>o.getAll());(await stories.saved(box)).forEach(addStory);for(const k of await box('audio','readonly',o=>o.getAllKeys()))if(String(k).startsWith('own:'))addStory(await box('audio','readonly',o=>o.get(k)))}catch{}if(st.stop&&!stopOf(st.stop))st.stop=null;auId=null;
   if(drive.result){st.tab='clips';if(drive.result==='in'){uploadAll();return}note.up=drive.result==='noscope'?'Google needs the Drive box ticked. Tap Upload and tick it.':'You are not signed in, so nothing was uploaded. Tap Upload to try again.'}
   render()})();
 (async()=>{const c=window.claude;if(!c?.use)return;
